@@ -1,0 +1,202 @@
+// Lojistik / Dağıtım Yönetim Uygulaması — Prisma Şeması
+// Teknik plan Bölüm 2'nin birebir uygulamasıdır.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  // Uygulama çalışma zamanı: pooler (transaction mode, port 6543)
+  url       = env("DATABASE_URL")
+  // Migration/introspection: pooler (session mode, port 5432) veya direct URL
+  directUrl = env("DIRECT_URL")
+}
+
+// ---------- ENUMS ----------
+
+enum OrderStatus {
+  PENDING // Beklemede
+  IN_SHIPMENT // Sevkiyatta
+  DELIVERED // Teslim Edildi
+}
+
+enum ShipmentStatus {
+  DRAFT // Taslak — serbestçe düzenlenebilir
+  REPORT_CREATED // Sevkiyat Raporu Oluşturuldu — düzenlenebilir/geri alınabilir
+  STARTED // Sevkiyat Başladı — kilitli
+  COMPLETED // Teslim Edildi — kapandı (kilitli)
+}
+
+enum FileType {
+  DELIVERY_NOTE_PHOTO // İrsaliye fotoğrafı
+  INVOICE_PDF // Fatura PDF
+}
+
+// ---------- MODELS ----------
+
+model CustomerCategory {
+  id        String     @id @default(uuid()) @db.Uuid
+  name      String     @unique @db.VarChar(120)
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  customers Customer[]
+
+  @@map("customer_categories")
+}
+
+model Customer {
+  id            String            @id @default(uuid()) @db.Uuid
+  name          String            @db.VarChar(200)
+  categoryId    String?           @map("category_id") @db.Uuid
+  latitude      Decimal?          @db.Decimal(10, 7)
+  longitude     Decimal?          @db.Decimal(10, 7)
+  googlePlaceId String?           @map("google_place_id") @db.VarChar(255)
+  addressText   String?           @map("address_text") @db.Text
+  // Google Maps paylaşım linki (kullanıcı yapıştırır; koordinat link'ten türetilir)
+  mapsUrl       String?           @map("maps_url") @db.Text
+  createdAt     DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  category CustomerCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  orders   Order[]
+
+  @@index([categoryId])
+  @@index([name])
+  @@map("customers")
+}
+
+model Product {
+  id          String      @id @default(uuid()) @db.Uuid
+  name        String      @db.VarChar(200)
+  ingredients String?     @db.Text
+  price       Decimal     @default(0) @db.Decimal(12, 2)
+  // Dinamik "Ürün Bilgisi": sıralı dizi, etiketler benzersiz
+  // [{ "label": "Raf Ömrü", "value": "12 ay" }, ...]
+  info        Json?
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+  orderItems  OrderItem[]
+
+  @@index([name])
+  @@map("products")
+}
+
+model Courier {
+  id           String     @id @default(uuid()) @db.Uuid
+  fullName     String     @map("full_name") @db.VarChar(200)
+  phone        String     @db.VarChar(30)
+  email        String?    @db.VarChar(255)
+  vehiclePlate String?    @map("vehicle_plate") @db.VarChar(20)
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+  shipments    Shipment[]
+
+  @@map("couriers")
+}
+
+model Order {
+  id            String      @id @default(uuid()) @db.Uuid
+  customerId    String      @map("customer_id") @db.Uuid
+  orderDate     DateTime    @map("order_date") @db.Date
+  status        OrderStatus @default(PENDING)
+  vatRate       Decimal     @default(20) @map("vat_rate") @db.Decimal(5, 2)
+  invoiceFileId String?     @unique @map("invoice_file_id") @db.Uuid
+  notes         String?     @db.Text
+  createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  customer      Customer            @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  invoiceFile   File?               @relation("OrderInvoice", fields: [invoiceFileId], references: [id], onDelete: SetNull)
+  items         OrderItem[]
+  deliveryNotes OrderDeliveryNote[]
+  shipmentOrder ShipmentOrder?
+
+  @@index([customerId])
+  @@index([status])
+  @@index([orderDate])
+  @@map("orders")
+}
+
+model OrderItem {
+  id                String  @id @default(uuid()) @db.Uuid
+  orderId           String  @map("order_id") @db.Uuid
+  productId         String  @map("product_id") @db.Uuid
+  quantity          Int
+  deliveredQuantity Int?    @map("delivered_quantity")
+  returnedQuantity  Int?    @default(0) @map("returned_quantity")
+  feedbackNote      String? @map("feedback_note") @db.Text
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([productId])
+  @@map("order_items")
+}
+
+model File {
+  id           String   @id @default(uuid()) @db.Uuid
+  bucket       String   @db.VarChar(100)
+  storagePath  String   @map("storage_path") @db.VarChar(500)
+  originalName String?  @map("original_name") @db.VarChar(255)
+  mimeType     String   @map("mime_type") @db.VarChar(100)
+  sizeBytes    BigInt?  @map("size_bytes")
+  fileType     FileType @map("file_type")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  invoiceForOrder Order?             @relation("OrderInvoice")
+  deliveryNote    OrderDeliveryNote?
+
+  @@map("files")
+}
+
+model OrderDeliveryNote {
+  id        String   @id @default(uuid()) @db.Uuid
+  orderId   String   @map("order_id") @db.Uuid
+  fileId    String   @unique @map("file_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  file  File  @relation(fields: [fileId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@map("order_delivery_notes")
+}
+
+model Shipment {
+  id              String         @id @default(uuid()) @db.Uuid
+  courierId       String         @map("courier_id") @db.Uuid
+  // Sevkiyatın yapılacağı gün (başlık olarak kullanılır: "05.06.2026 - Kurye")
+  shipmentDate    DateTime       @map("shipment_date") @db.Date
+  dateRangeStart  DateTime       @map("date_range_start") @db.Date
+  dateRangeEnd    DateTime       @map("date_range_end") @db.Date
+  status          ShipmentStatus @default(DRAFT)
+  routeUrl        String?        @map("route_url") @db.Text
+  reportCreatedAt DateTime?      @map("report_created_at") @db.Timestamptz(6)
+  startedAt       DateTime?      @map("started_at") @db.Timestamptz(6)
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  courier Courier         @relation(fields: [courierId], references: [id], onDelete: Restrict)
+  orders  ShipmentOrder[]
+
+  @@index([courierId])
+  @@index([status])
+  @@map("shipments")
+}
+
+model ShipmentOrder {
+  id         String   @id @default(uuid()) @db.Uuid
+  shipmentId String   @map("shipment_id") @db.Uuid
+  orderId    String   @unique @map("order_id") @db.Uuid // bir sipariş yalnızca tek sevkiyatta
+  sequence   Int
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  shipment Shipment @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  order    Order    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([shipmentId, sequence])
+  @@map("shipment_orders")
+}
