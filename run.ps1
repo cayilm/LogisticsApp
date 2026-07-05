@@ -1,4 +1,4 @@
-# Lojistik Yönetim Uygulaması — Windows geliştirme başlatıcı (PowerShell)
+﻿# Lojistik Yönetim Uygulaması — Windows geliştirme başlatıcı (PowerShell)
 # Backend (NestJS, :3000) ve Web (Vite, :5173) sunucularını birlikte ayağa kaldırır.
 # Durdurmak için Ctrl+C (her iki süreç de kapanır).
 #
@@ -47,10 +47,10 @@ Push-Location $BackendDir; npm run prisma:generate | Out-Null; Pop-Location
 # --- Süreçleri başlat ---
 $procs = @()
 Info 'Backend başlatılıyor → http://localhost:3000/api/v1'
-$procs += Start-Process -FilePath 'npm' -ArgumentList 'run','start:dev' -WorkingDirectory $BackendDir -NoNewWindow -PassThru
+$procs += Start-Process -FilePath 'npm.cmd' -ArgumentList 'run','start:dev' -WorkingDirectory $BackendDir -NoNewWindow -PassThru
 
 Info 'Web başlatılıyor → http://localhost:5173'
-$procs += Start-Process -FilePath 'npm' -ArgumentList 'run','dev' -WorkingDirectory $WebDir -NoNewWindow -PassThru
+$procs += Start-Process -FilePath 'npm.cmd' -ArgumentList 'run','dev' -WorkingDirectory $WebDir -NoNewWindow -PassThru
 
 Ok 'Her iki sunucu çalışıyor. Durdurmak için Ctrl+C.'
 Write-Host ''
