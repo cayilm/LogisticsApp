@@ -1,5 +1,8 @@
-import { Module } from '@nestjs/common';
+import { existsSync } from 'fs';
+import { join } from 'path';
+import { DynamicModule, Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { ServeStaticModule } from '@nestjs/serve-static';
 import { PrismaModule } from './common/prisma.module';
 import { StatsModule } from './modules/stats/stats.module';
 import { ProductsModule } from './modules/products/products.module';
@@ -12,8 +15,21 @@ import { FilesModule } from './modules/files/files.module';
 import { MapsModule } from './modules/maps/maps.module';
 import { PdfModule } from './modules/pdf/pdf.module';
 
+// Paketlenmiş dağıtımda web build'i backend'in yanında `public/` klasöründe servis edilir.
+// Geliştirmede bu klasör yoktur (web Vite :5173'te çalışır), o yüzden koşullu eklenir.
+const publicDir = join(process.cwd(), 'public');
+const staticModules: DynamicModule[] = existsSync(publicDir)
+  ? [
+      ServeStaticModule.forRoot({
+        rootPath: publicDir,
+        exclude: ['/api/{*path}'],
+      }),
+    ]
+  : [];
+
 @Module({
   imports: [
+    ...staticModules,
     ConfigModule.forRoot({ isGlobal: true }),
     PrismaModule,
     FilesModule,

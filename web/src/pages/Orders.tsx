@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, Paginated } from '../lib/api';
 import { Customer, Order, Product } from '../lib/types';
+import { useStickyState } from '../lib/useStickyState';
 import {
   DataTable,
   ErrorMsg,
@@ -26,10 +27,11 @@ export default function Orders() {
   const qc = useQueryClient();
   const nav = useNavigate();
   const [editing, setEditing] = useState<Order | null | undefined>(undefined);
-  const [status, setStatus] = useState('');
-  const [customerId, setCustomerId] = useState('');
-  const [start, setStart] = useState('');
-  const [end, setEnd] = useState('');
+  const [status, setStatus] = useStickyState('orders.status', '');
+  const [customerId, setCustomerId] = useStickyState('orders.customerId', '');
+  const [start, setStart] = useStickyState('orders.start', '');
+  const [end, setEnd] = useStickyState('orders.end', '');
+  const [search, setSearch] = useStickyState('orders.search', '');
 
   const customers = useQuery({
     queryKey: ['customers'],
@@ -50,6 +52,11 @@ export default function Orders() {
   const filtered = list.data?.data.filter((o) => {
     if (status && o.status !== status) return false;
     if (customerId && o.customerId !== customerId) return false;
+    if (
+      search &&
+      !o.customer.name.toLocaleLowerCase('tr').includes(search.toLocaleLowerCase('tr'))
+    )
+      return false;
     const d = o.orderDate.slice(0, 10);
     if (start && d < start) return false;
     if (end && d > end) return false;
@@ -61,8 +68,9 @@ export default function Orders() {
     setCustomerId('');
     setStart('');
     setEnd('');
+    setSearch('');
   };
-  const hasFilter = status || customerId || start || end;
+  const hasFilter = status || customerId || start || end || search;
 
   return (
     <>
@@ -73,6 +81,12 @@ export default function Orders() {
       />
       <div className="content">
         <div className="toolbar">
+          <input
+            className="search"
+            placeholder="Müşteri adına göre ara…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
           <select style={{ maxWidth: 180 }} value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="">Tüm Durumlar</option>
             <option value="PENDING">Beklemede</option>
@@ -112,7 +126,7 @@ export default function Orders() {
           loading={list.isLoading}
           rowKey={(o) => o.id}
           empty="Sipariş yok."
-          pageSize={15}
+          pageSize={30}
           onRowClick={(o) => nav(`/orders/${o.id}`)}
           columns={[
             {
@@ -308,10 +322,11 @@ function OrderModal({
           <input
             type="number"
             min={1}
-            value={it.quantity}
+            value={it.quantity === 0 ? '' : it.quantity}
             onChange={(e) => {
+              const raw = e.target.value;
               const c = [...items];
-              c[i] = { ...c[i], quantity: Number(e.target.value) };
+              c[i] = { ...c[i], quantity: raw === '' ? 0 : Number(raw) };
               setItems(c);
             }}
           />

@@ -1,18 +1,14 @@
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../lib/api';
-import {
-  DataTable,
-  ErrorMsg,
-  PageHeader,
-  money,
-} from '../components/ui';
+import { DataTable, ErrorMsg, PageHeader, money } from '../components/ui';
 
 interface Summary {
   totalOrders: number;
   pending: number;
   inShipment: number;
   delivered: number;
-  activeShipments: number;
+  totalShipments: number;
   totalCustomers: number;
   totalCouriers: number;
   revenue: number;
@@ -27,14 +23,17 @@ interface TopCustomer {
   customerName: string;
   orderCount: number;
 }
-interface CourierPerf {
-  courierId: string;
-  courierName: string;
-  deliveredOrders: number;
-  shipments: number;
+interface ProductSale {
+  productId: string;
+  productName: string;
+  soldQuantity: number;
+  revenue: number;
 }
 
 export default function Dashboard() {
+  const [revealCiro, setRevealCiro] = useState(false);
+  const [productSearch, setProductSearch] = useState('');
+
   const summary = useQuery({
     queryKey: ['stats', 'summary'],
     queryFn: async () => (await api.get<Summary>('/stats/summary')).data,
@@ -48,13 +47,16 @@ export default function Dashboard() {
     queryFn: async () =>
       (await api.get<TopCustomer[]>('/stats/top-customers?limit=5')).data,
   });
-  const couriers = useQuery({
-    queryKey: ['stats', 'courier-performance'],
+  const productSales = useQuery({
+    queryKey: ['stats', 'product-sales'],
     queryFn: async () =>
-      (await api.get<CourierPerf[]>('/stats/courier-performance')).data,
+      (await api.get<ProductSale[]>('/stats/product-sales')).data,
   });
 
   const s = summary.data;
+  const filteredProducts = productSales.data?.filter((p) =>
+    p.productName.toLocaleLowerCase('tr').includes(productSearch.toLocaleLowerCase('tr')),
+  );
 
   return (
     <>
@@ -63,8 +65,22 @@ export default function Dashboard() {
         <ErrorMsg error={summary.error} />
         <div className="stat-grid">
           <Stat ico="📦" val={s?.totalOrders ?? '—'} lbl="Toplam Sipariş" />
-          <Stat ico="💰" val={s ? money(s.revenue) : '—'} lbl="Ciro (Teslim Edilen)" />
-          <Stat ico="🚚" val={s?.activeShipments ?? '—'} lbl="Aktif Sevkiyat" />
+          <div className="stat">
+            <span className="ico">💰</span>
+            <div className="val" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              {s ? (revealCiro ? money(s.revenue) : '••••••') : '—'}
+              <button
+                className="ghost sm"
+                title={revealCiro ? 'Gizle' : 'Göster'}
+                onClick={() => setRevealCiro((v) => !v)}
+                style={{ fontSize: 16, padding: 2 }}
+              >
+                {revealCiro ? '🙈' : '👁️'}
+              </button>
+            </div>
+            <div className="lbl">Ciro (Teslim Edilen)</div>
+          </div>
+          <Stat ico="🚚" val={s?.totalShipments ?? '—'} lbl="Toplam Sevkiyat" />
           <Stat
             ico="↩️"
             val={quality.data ? `%${(quality.data.returnRate * 100).toFixed(1)}` : '—'}
@@ -76,7 +92,46 @@ export default function Dashboard() {
           <Stat ico="🏥" val={s?.totalCustomers ?? '—'} lbl="Müşteri Sayısı" />
         </div>
 
-        <div className="field-row" style={{ gridTemplateColumns: '1fr 1fr', alignItems: 'start' }}>
+        <div className="field-row" style={{ gridTemplateColumns: '1.4fr 1fr', alignItems: 'start' }}>
+          <div>
+            <div className="row" style={{ marginBottom: 12 }}>
+              <h3>Ürün Satış İstatistiği</h3>
+            </div>
+            <div className="toolbar" style={{ marginBottom: 12 }}>
+              <input
+                className="search"
+                placeholder="Ürün adına göre ara…"
+                value={productSearch}
+                onChange={(e) => setProductSearch(e.target.value)}
+              />
+            </div>
+            <DataTable
+              rows={filteredProducts}
+              loading={productSales.isLoading}
+              rowKey={(r) => r.productId}
+              empty="Satış verisi yok."
+              pageSize={10}
+              columns={[
+                {
+                  header: 'Ürün',
+                  cell: (r) => r.productName,
+                  sortValue: (r) => r.productName.toLocaleLowerCase('tr'),
+                },
+                {
+                  header: 'Satılan Adet',
+                  align: 'right',
+                  cell: (r) => `${r.soldQuantity}`,
+                  sortValue: (r) => r.soldQuantity,
+                },
+                {
+                  header: 'Ciro',
+                  align: 'right',
+                  cell: (r) => money(r.revenue),
+                  sortValue: (r) => r.revenue,
+                },
+              ]}
+            />
+          </div>
           <div>
             <h3 style={{ marginBottom: 12 }}>En Çok Sipariş Veren Müşteriler</h3>
             <DataTable
@@ -86,19 +141,6 @@ export default function Dashboard() {
               columns={[
                 { header: 'Müşteri', cell: (r) => r.customerName },
                 { header: 'Sipariş', align: 'right', cell: (r) => `${r.orderCount}` },
-              ]}
-            />
-          </div>
-          <div>
-            <h3 style={{ marginBottom: 12 }}>Kurye Performansı</h3>
-            <DataTable
-              rows={couriers.data}
-              rowKey={(r) => r.courierId}
-              empty="Veri yok."
-              columns={[
-                { header: 'Kurye', cell: (r) => r.courierName },
-                { header: 'Sevkiyat', align: 'right', cell: (r) => `${r.shipments}` },
-                { header: 'Sipariş', align: 'right', cell: (r) => `${r.deliveredOrders}` },
               ]}
             />
           </div>

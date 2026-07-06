@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, Paginated } from '../lib/api';
 import { Category, Customer } from '../lib/types';
 import { parseLatLngFromMapsUrl } from '../lib/maps';
+import { useStickyState } from '../lib/useStickyState';
 import { DataTable, ErrorMsg, Modal, PageHeader } from '../components/ui';
 
 export default function Customers() {
@@ -11,12 +12,17 @@ export default function Customers() {
   const nav = useNavigate();
   const [editing, setEditing] = useState<Customer | null | undefined>(undefined);
   const [showCats, setShowCats] = useState(false);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useStickyState('customers.search', '');
+  const [categoryId, setCategoryId] = useStickyState('customers.categoryId', '');
 
+  const cats = useQuery({
+    queryKey: ['customer-categories'],
+    queryFn: async () => (await api.get<Category[]>('/customer-categories')).data,
+  });
   const list = useQuery({
     queryKey: ['customers'],
     queryFn: async () =>
-      (await api.get<Paginated<Customer>>('/customers?limit=200')).data,
+      (await api.get<Paginated<Customer>>('/customers?limit=500')).data,
   });
   const del = useMutation({
     mutationFn: (id: string) => api.delete(`/customers/${id}`),
@@ -25,11 +31,18 @@ export default function Customers() {
 
   const rows = useMemo(
     () =>
-      list.data?.data.filter((c) =>
-        c.name.toLocaleLowerCase('tr').includes(search.toLocaleLowerCase('tr')),
-      ),
-    [list.data, search],
+      list.data?.data.filter((c) => {
+        if (
+          search &&
+          !c.name.toLocaleLowerCase('tr').includes(search.toLocaleLowerCase('tr'))
+        )
+          return false;
+        if (categoryId && c.categoryId !== categoryId) return false;
+        return true;
+      }),
+    [list.data, search, categoryId],
   );
+  const hasFilter = search || categoryId;
 
   return (
     <>
@@ -53,18 +66,47 @@ export default function Customers() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
+          <select
+            style={{ maxWidth: 220 }}
+            value={categoryId}
+            onChange={(e) => setCategoryId(e.target.value)}
+          >
+            <option value="">Tüm Kategoriler</option>
+            {cats.data?.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+          {hasFilter && (
+            <button
+              className="ghost sm"
+              onClick={() => {
+                setSearch('');
+                setCategoryId('');
+              }}
+            >
+              Filtreleri Temizle
+            </button>
+          )}
         </div>
         <DataTable
           rows={rows}
           loading={list.isLoading}
           rowKey={(c) => c.id}
           empty="Henüz müşteri yok."
+          pageSize={30}
           onRowClick={(c) => nav(`/customers/${c.id}`)}
           columns={[
-            { header: 'Müşteri', cell: (c) => <strong>{c.name}</strong> },
+            {
+              header: 'Müşteri',
+              cell: (c) => <strong>{c.name}</strong>,
+              sortValue: (c) => c.name.toLocaleLowerCase('tr'),
+            },
             {
               header: 'Kategori',
               cell: (c) => <span className="muted">{c.category?.name ?? 'Kategorisiz'}</span>,
+              sortValue: (c) => c.category?.name ?? '',
             },
             {
               header: 'Konum',

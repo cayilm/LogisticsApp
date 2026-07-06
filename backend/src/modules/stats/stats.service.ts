@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { OrderStatus, ShipmentStatus } from '@prisma/client';
+import { OrderStatus } from '@prisma/client';
 import { PrismaService } from '../../common/prisma.service';
 
 interface Range {
@@ -28,7 +28,7 @@ export class StatsService {
       pending,
       inShipment,
       delivered,
-      activeShipments,
+      totalShipments,
       totalCustomers,
       totalCouriers,
     ] = await Promise.all([
@@ -40,9 +40,7 @@ export class StatsService {
       this.prisma.order.count({
         where: { ...where, status: OrderStatus.DELIVERED },
       }),
-      this.prisma.shipment.count({
-        where: { status: { not: ShipmentStatus.STARTED } },
-      }),
+      this.prisma.shipment.count(),
       this.prisma.customer.count(),
       this.prisma.courier.count(),
     ]);
@@ -54,11 +52,46 @@ export class StatsService {
       pending,
       inShipment,
       delivered,
-      activeShipments,
+      totalShipments,
       totalCustomers,
       totalCouriers,
       revenue,
     };
+  }
+
+  /** Ürün bazında satış adedi (teslim edilen siparişler, iadeler düşülerek). */
+  async productSales(range: Range) {
+    const orderDate = this.dateFilter(range);
+    const items = await this.prisma.orderItem.findMany({
+      where: {
+        order: {
+          status: OrderStatus.DELIVERED,
+          ...(orderDate ? { orderDate } : {}),
+        },
+      },
+      select: {
+        quantity: true,
+        returnedQuantity: true,
+        product: { select: { id: true, name: true, price: true } },
+      },
+    });
+    const map = new Map<
+      string,
+      { productId: string; productName: string; soldQuantity: number; revenue: number }
+    >();
+    for (const it of items) {
+      const net = Math.max(0, it.quantity - (it.returnedQuantity ?? 0));
+      const cur = map.get(it.product.id) ?? {
+        productId: it.product.id,
+        productName: it.product.name,
+        soldQuantity: 0,
+        revenue: 0,
+      };
+      cur.soldQuantity += net;
+      cur.revenue += net * Number(it.product.price);
+      map.set(it.product.id, cur);
+    }
+    return Array.from(map.values()).sort((a, b) => b.soldQuantity - a.soldQuantity);
   }
 
   /**

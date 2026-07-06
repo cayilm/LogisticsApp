@@ -48,4 +48,9 @@ export class StatsController {
   ) {
     return this.stats.courierPerformance({ start, end });
   }
+
+  @Get('product-sales')
+  productSales(@Query('start') start?: string, @Query('end') end?: string) {
+    return this.stats.productSales({ start, end });
+  }
 }

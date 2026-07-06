@@ -2,7 +2,9 @@
 // Teknik plan Bölüm 2'nin birebir uygulamasıdır.
 
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  // "windows" hedefi, macOS'ta derlenen paketin Windows'ta da çalışması için gereklidir.
+  binaryTargets = ["native", "windows"]
 }
 
 datasource db {

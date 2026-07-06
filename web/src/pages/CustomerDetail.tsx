@@ -36,8 +36,8 @@ export default function CustomerDetail() {
         title={c?.name ?? 'Müşteri Detayı'}
         sub={c?.category?.name ?? 'Kategorisiz'}
         actions={
-          <button className="secondary" onClick={() => nav('/customers')}>
-            ← Listeye Dön
+          <button className="secondary" onClick={() => nav(-1)}>
+            ← Geri
           </button>
         }
       />

@@ -68,8 +68,8 @@ export default function OrderDetail() {
         title={o ? `Sipariş — ${o.customer.name}` : 'Sipariş Detayı'}
         sub={o ? dateTr(o.orderDate) : undefined}
         actions={
-          <button className="secondary" onClick={() => nav('/orders')}>
-            ← Listeye Dön
+          <button className="secondary" onClick={() => nav(-1)}>
+            ← Geri
           </button>
         }
       />

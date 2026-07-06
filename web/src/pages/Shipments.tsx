@@ -1,8 +1,8 @@
-import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { api, Paginated } from '../lib/api';
 import { Shipment } from '../lib/types';
+import { useStickyState } from '../lib/useStickyState';
 import {
   DataTable,
   ErrorMsg,
@@ -20,9 +20,9 @@ export function shipmentTitle(s: {
 
 export default function Shipments() {
   const nav = useNavigate();
-  const [status, setStatus] = useState('');
-  const [start, setStart] = useState('');
-  const [end, setEnd] = useState('');
+  const [status, setStatus] = useStickyState('shipments.status', '');
+  const [start, setStart] = useStickyState('shipments.start', '');
+  const [end, setEnd] = useStickyState('shipments.end', '');
 
   const list = useQuery({
     queryKey: ['shipments'],
@@ -88,7 +88,7 @@ export default function Shipments() {
           loading={list.isLoading}
           rowKey={(s) => s.id}
           empty="Henüz sevkiyat yok."
-          pageSize={15}
+          pageSize={30}
           onRowClick={(s) => nav(`/shipments/${s.id}`)}
           columns={[
             {

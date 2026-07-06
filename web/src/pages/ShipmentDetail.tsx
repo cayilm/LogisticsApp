@@ -43,7 +43,6 @@ export default function ShipmentDetail() {
 
   const s = shipment.data;
   const completed = s?.status === 'COMPLETED';
-  const locked = s?.status === 'STARTED' || completed;
 
   return (
     <>
@@ -52,13 +51,13 @@ export default function ShipmentDetail() {
         sub={s ? `${dateTr(s.dateRangeStart)} – ${dateTr(s.dateRangeEnd)} arası siparişler` : undefined}
         actions={
           <>
-            {s && !locked && (
+            {s?.status === 'DRAFT' && (
               <button className="secondary" onClick={() => setEditMode(true)}>
-                Düzenle
+                Siparişleri / Rotayı Düzenle
               </button>
             )}
-            <button className="secondary" onClick={() => nav('/shipments')}>
-              ← Listeye Dön
+            <button className="secondary" onClick={() => nav(-1)}>
+              ← Geri
             </button>
           </>
         }
@@ -71,6 +70,16 @@ export default function ShipmentDetail() {
               <div className="row">
                 <h3>Duraklar & Rota Sırası</h3>
                 <StatusBadge status={s.status} />
+              </div>
+              <div className="muted" style={{ marginTop: 4 }}>
+                Toplam Sipariş: <strong>{s.orders.length}</strong> · Toplam Adet:{' '}
+                <strong>
+                  {s.orders.reduce(
+                    (sum, so) =>
+                      sum + so.order.items.reduce((a, it) => a + it.quantity, 0),
+                    0,
+                  )}
+                </strong>
               </div>
               <div className="pill-list" style={{ marginTop: 10 }}>
                 {s.orders.map((so) => (
@@ -310,11 +319,26 @@ function EditShipmentModal({
   const [shipmentDate, setShipmentDate] = useState(shipment.shipmentDate.slice(0, 10));
   const [start, setStart] = useState(shipment.dateRangeStart.slice(0, 10));
   const [end, setEnd] = useState(shipment.dateRangeEnd.slice(0, 10));
-  // Durak sırası düzenlenebilir (çıkar / yukarı-aşağı)
+  // Durak sırası düzenlenebilir (ekle / çıkar / yukarı-aşağı)
   const [stops, setStops] = useState(
     [...shipment.orders]
       .sort((a, b) => a.sequence - b.sequence)
       .map((so) => ({ orderId: so.orderId, name: so.order.customer.name })),
+  );
+
+  // Eklenebilecek bekleyen siparişler (tarih aralığına göre).
+  const available = useQuery({
+    queryKey: ['available-orders', start, end],
+    enabled: !!start && !!end,
+    queryFn: async () =>
+      (
+        await api.get<
+          { id: string; customer: { name: string }; items: unknown[]; orderDate: string }[]
+        >(`/shipments/available-orders?start=${start}&end=${end}`)
+      ).data,
+  });
+  const addable = available.data?.filter(
+    (o) => !stops.some((s) => s.orderId === o.id),
   );
 
   const move = (i: number, dir: -1 | 1) => {
@@ -378,7 +402,7 @@ function EditShipmentModal({
         </div>
       </div>
 
-      <label>Durak Sırası</label>
+      <label>Durak Sırası ({stops.length} sipariş)</label>
       <div className="pill-list">
         {stops.map((st, i) => (
           <div className="selectable" key={st.orderId}>
@@ -396,6 +420,29 @@ function EditShipmentModal({
                 Çıkar
               </button>
             </span>
+          </div>
+        ))}
+        {stops.length === 0 && <p className="muted">Durak yok. Aşağıdan sipariş ekleyin.</p>}
+      </div>
+
+      <label>Sipariş Ekle (aralıktaki bekleyen siparişler)</label>
+      {available.isLoading && <p className="muted">Yükleniyor…</p>}
+      {addable && addable.length === 0 && (
+        <p className="muted">Eklenebilecek bekleyen sipariş yok.</p>
+      )}
+      <div className="pill-list">
+        {addable?.map((o) => (
+          <div
+            className="selectable"
+            key={o.id}
+            style={{ cursor: 'pointer' }}
+            onClick={() => setStops([...stops, { orderId: o.id, name: o.customer.name }])}
+          >
+            <span>
+              <strong>{o.customer.name}</strong>
+              <span className="muted"> · {o.items.length} kalem</span>
+            </span>
+            <span className="badge PENDING">+ Ekle</span>
           </div>
         ))}
       </div>
