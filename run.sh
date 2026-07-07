@@ -42,6 +42,12 @@ rm -rf "$BACKEND_DIR/dist" "$BACKEND_DIR/tsconfig.tsbuildinfo" 2>/dev/null || tr
 info "Prisma client üretiliyor…"
 (cd "$BACKEND_DIR" && npm run prisma:generate >/dev/null)
 
+# --- Eski süreçleri kapat (kalan backend'ler Supabase session'larını tutar) ---
+info "Kalan eski sunucu süreçleri kapatılıyor…"
+lsof -ti tcp:3000 2>/dev/null | xargs kill -9 2>/dev/null || true
+lsof -ti tcp:5173 2>/dev/null | xargs kill -9 2>/dev/null || true
+pkill -f "LogisticsApp/backend.*main.js" 2>/dev/null || true
+
 # --- Süreçleri başlat ---
 PIDS=()
 cleanup() {

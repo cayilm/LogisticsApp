@@ -44,6 +44,16 @@ Remove-Item -Force (Join-Path $BackendDir 'tsconfig.tsbuildinfo') -ErrorAction S
 Info 'Prisma client üretiliyor…'
 Push-Location $BackendDir; npm run prisma:generate | Out-Null; Pop-Location
 
+# --- Eski süreçleri kapat (kalan backend'ler Supabase session'larını tutar) ---
+Info 'Kalan eski sunucu süreçleri kapatılıyor…'
+foreach ($port in 3000, 5173) {
+  try {
+    Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue |
+      Select-Object -ExpandProperty OwningProcess -Unique |
+      ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
+  } catch { }
+}
+
 # --- Süreçleri başlat ---
 $procs = @()
 Info 'Backend başlatılıyor → http://localhost:3000/api/v1'

@@ -56,9 +56,13 @@ Doğrudan bağlantı (`db.<ref>.supabase.co:5432`) **IPv6-only** olduğundan ço
 kullanın (transaction mode/6543 prepared-statement çakışması yaratır):
 
 ```
-DATABASE_URL="postgresql://postgres.[REF]:[ŞİFRE]@aws-0-[BÖLGE].pooler.supabase.com:5432/postgres"
+DATABASE_URL="postgresql://postgres.[REF]:[ŞİFRE]@aws-0-[BÖLGE].pooler.supabase.com:5432/postgres?connection_limit=3"
 DIRECT_URL="postgresql://postgres.[REF]:[ŞİFRE]@aws-0-[BÖLGE].pooler.supabase.com:5432/postgres"
 ```
+
+> `connection_limit=3` **önemlidir**: Supabase session pooler toplam 15 client ile sınırlıdır;
+> Prisma varsayılanı bunu aşıp `EMAXCONNSESSION max clients reached` hatası verebilir. Düşük
+> tutmak, dashboard'un çok sayıda paralel istatistik sorgusunda bile güvenli kalmasını sağlar.
 
 ### 2. Supabase Storage bucket'ları — panelden oluşturun
 Dosya yüklemenin çalışması için iki bucket gereklidir (Storage → New bucket, Private):
