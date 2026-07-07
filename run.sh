@@ -44,9 +44,13 @@ info "Prisma client üretiliyor…"
 
 # --- Eski süreçleri kapat (kalan backend'ler Supabase session'larını tutar) ---
 info "Kalan eski sunucu süreçleri kapatılıyor…"
+# nest watch ebeveynleri + derlenmiş çocuk süreçler + Vite + portu tutanlar
+pkill -f "nest start" 2>/dev/null || true
+pkill -f "LogisticsApp/backend/dist/main" 2>/dev/null || true
+pkill -f "LogisticsApp/web.*vite" 2>/dev/null || true
 lsof -ti tcp:3000 2>/dev/null | xargs kill -9 2>/dev/null || true
 lsof -ti tcp:5173 2>/dev/null | xargs kill -9 2>/dev/null || true
-pkill -f "LogisticsApp/backend.*main.js" 2>/dev/null || true
+sleep 1
 
 # --- Süreçleri başlat ---
 PIDS=()

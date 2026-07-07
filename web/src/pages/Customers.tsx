@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, Paginated } from '../lib/api';
@@ -7,6 +7,8 @@ import { parseLatLngFromMapsUrl } from '../lib/maps';
 import { useStickyState } from '../lib/useStickyState';
 import { DataTable, ErrorMsg, Modal, PageHeader } from '../components/ui';
 
+const PAGE_SIZE = 30;
+
 export default function Customers() {
   const qc = useQueryClient();
   const nav = useNavigate();
@@ -14,34 +16,42 @@ export default function Customers() {
   const [showCats, setShowCats] = useState(false);
   const [search, setSearch] = useStickyState('customers.search', '');
   const [categoryId, setCategoryId] = useStickyState('customers.categoryId', '');
+  const [page, setPage] = useStickyState('customers.page', 1);
+  const [sortBy, setSortBy] = useStickyState('customers.sortBy', 'name');
+  const [sortDir, setSortDir] = useStickyState<'asc' | 'desc'>('customers.sortDir', 'asc');
 
   const cats = useQuery({
     queryKey: ['customer-categories'],
     queryFn: async () => (await api.get<Category[]>('/customer-categories')).data,
   });
+
+  const params = new URLSearchParams({
+    page: String(page),
+    limit: String(PAGE_SIZE),
+    sortBy,
+    sortDir,
+  });
+  if (search) params.set('q', search);
+  if (categoryId) params.set('categoryId', categoryId);
+
   const list = useQuery({
-    queryKey: ['customers'],
+    queryKey: ['customers', params.toString()],
     queryFn: async () =>
-      (await api.get<Paginated<Customer>>('/customers?limit=500')).data,
+      (await api.get<Paginated<Customer>>(`/customers?${params.toString()}`)).data,
   });
   const del = useMutation({
     mutationFn: (id: string) => api.delete(`/customers/${id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['customers'] }),
   });
 
-  const rows = useMemo(
-    () =>
-      list.data?.data.filter((c) => {
-        if (
-          search &&
-          !c.name.toLocaleLowerCase('tr').includes(search.toLocaleLowerCase('tr'))
-        )
-          return false;
-        if (categoryId && c.categoryId !== categoryId) return false;
-        return true;
-      }),
-    [list.data, search, categoryId],
-  );
+  const onSort = (key: string) => {
+    if (sortBy === key) setSortDir(sortDir === 'asc' ? 'desc' : 'asc');
+    else {
+      setSortBy(key);
+      setSortDir('asc');
+    }
+    setPage(1);
+  };
   const hasFilter = search || categoryId;
 
   return (
@@ -64,12 +74,18 @@ export default function Customers() {
             className="search"
             placeholder="Müşteri ara…"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
           />
           <select
             style={{ maxWidth: 220 }}
             value={categoryId}
-            onChange={(e) => setCategoryId(e.target.value)}
+            onChange={(e) => {
+              setCategoryId(e.target.value);
+              setPage(1);
+            }}
           >
             <option value="">Tüm Kategoriler</option>
             {cats.data?.map((c) => (
@@ -84,6 +100,7 @@ export default function Customers() {
               onClick={() => {
                 setSearch('');
                 setCategoryId('');
+                setPage(1);
               }}
             >
               Filtreleri Temizle
@@ -91,22 +108,30 @@ export default function Customers() {
           )}
         </div>
         <DataTable
-          rows={rows}
+          rows={list.data?.data}
           loading={list.isLoading}
           rowKey={(c) => c.id}
           empty="Henüz müşteri yok."
-          pageSize={30}
+          manual={{
+            total: list.data?.meta.total ?? 0,
+            page,
+            pageSize: PAGE_SIZE,
+            onPage: setPage,
+            sortKey: sortBy,
+            sortDir,
+            onSort,
+          }}
           onRowClick={(c) => nav(`/customers/${c.id}`)}
           columns={[
             {
               header: 'Müşteri',
               cell: (c) => <strong>{c.name}</strong>,
-              sortValue: (c) => c.name.toLocaleLowerCase('tr'),
+              sortKey: 'name',
             },
             {
               header: 'Kategori',
               cell: (c) => <span className="muted">{c.category?.name ?? 'Kategorisiz'}</span>,
-              sortValue: (c) => c.category?.name ?? '',
+              sortKey: 'category',
             },
             {
               header: 'Konum',

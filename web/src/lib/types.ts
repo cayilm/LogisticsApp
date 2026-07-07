@@ -24,6 +24,7 @@ export interface OrderItem {
   id: string;
   productId: string;
   quantity: number;
+  unitPrice: string; // sipariş anındaki birim fiyat (anlık görüntü)
   deliveredQuantity?: number;
   returnedQuantity?: number;
   feedbackNote?: string;
@@ -60,7 +61,9 @@ export interface Shipment {
   dateRangeStart: string;
   dateRangeEnd: string;
   status: ShipmentStatus;
+  note?: string;
   routeUrl?: string;
+  totalAmount?: number;
   orders: ShipmentOrderRow[];
   _count?: { orders: number };
 }

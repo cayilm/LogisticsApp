@@ -3,6 +3,7 @@ import {
   IsArray,
   IsDateString,
   IsEnum,
+  IsIn,
   IsInt,
   IsNumber,
   IsOptional,
@@ -31,6 +32,15 @@ export class OrderQueryDto extends PaginationDto {
   @IsOptional()
   @IsDateString()
   end?: string;
+
+  // Sıralama: created (varsayılan) | orderDate | customer | status
+  @IsOptional()
+  @IsIn(['created', 'orderDate', 'customer', 'status'])
+  sortBy?: 'created' | 'orderDate' | 'customer' | 'status';
+
+  @IsOptional()
+  @IsIn(['asc', 'desc'])
+  sortDir?: 'asc' | 'desc';
 }
 
 export class OrderItemDto {

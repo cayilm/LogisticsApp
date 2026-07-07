@@ -46,6 +46,10 @@ Push-Location $BackendDir; npm run prisma:generate | Out-Null; Pop-Location
 
 # --- Eski süreçleri kapat (kalan backend'ler Supabase session'larını tutar) ---
 Info 'Kalan eski sunucu süreçleri kapatılıyor…'
+# nest watch / vite süreçlerini komut satırına göre kapat
+Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
+  Where-Object { $_.CommandLine -match 'nest start' -or $_.CommandLine -match 'LogisticsApp\\backend\\dist\\main' -or $_.CommandLine -match 'vite' } |
+  ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 foreach ($port in 3000, 5173) {
   try {
     Get-NetTCPConnection -LocalPort $port -State Listen -ErrorAction SilentlyContinue |
@@ -53,6 +57,7 @@ foreach ($port in 3000, 5173) {
       ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
   } catch { }
 }
+Start-Sleep -Seconds 1
 
 # --- Süreçleri başlat ---
 $procs = @()

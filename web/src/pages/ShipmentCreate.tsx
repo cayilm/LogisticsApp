@@ -13,6 +13,7 @@ export default function ShipmentCreate() {
   );
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
+  const [note, setNote] = useState('');
   const [available, setAvailable] = useState<Order[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
 
@@ -44,6 +45,7 @@ export default function ShipmentCreate() {
         shipmentDate,
         dateRangeStart: start,
         dateRangeEnd: end,
+        note: note || undefined,
         orders: selected.map((orderId, i) => ({ orderId, sequence: i + 1 })),
       }),
     onSuccess: (res) => nav(`/shipments/${res.data.id}`),
@@ -91,6 +93,12 @@ export default function ShipmentCreate() {
               <input type="date" value={end} onChange={(e) => setEnd(e.target.value)} />
             </div>
           </div>
+          <label>Not (opsiyonel)</label>
+          <textarea
+            placeholder="Sevkiyata dair not…"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
           <button
             className="secondary"
             style={{ marginTop: 12 }}

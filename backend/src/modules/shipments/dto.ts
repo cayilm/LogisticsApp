@@ -3,6 +3,7 @@ import {
   IsArray,
   IsDateString,
   IsEnum,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -21,6 +22,23 @@ export class ShipmentQueryDto extends PaginationDto {
   @IsOptional()
   @IsUUID()
   courierId?: string;
+
+  @IsOptional()
+  @IsDateString()
+  start?: string;
+
+  @IsOptional()
+  @IsDateString()
+  end?: string;
+
+  // Sıralama: shipmentDate (varsayılan) | created | courier | status
+  @IsOptional()
+  @IsIn(['shipmentDate', 'created', 'courier', 'status'])
+  sortBy?: 'shipmentDate' | 'created' | 'courier' | 'status';
+
+  @IsOptional()
+  @IsIn(['asc', 'desc'])
+  sortDir?: 'asc' | 'desc';
 }
 
 export class ShipmentOrderRefDto {
@@ -44,6 +62,10 @@ export class UpsertShipmentDto {
 
   @IsDateString()
   dateRangeEnd: string;
+
+  @IsOptional()
+  @IsString()
+  note?: string;
 
   @IsArray()
   @ValidateNested({ each: true })

@@ -125,6 +125,9 @@ model OrderItem {
   orderId           String  @map("order_id") @db.Uuid
   productId         String  @map("product_id") @db.Uuid
   quantity          Int
+  // Sipariş anındaki birim fiyat anlık görüntüsü — ürün fiyatı sonradan değişse de
+  // eski siparişlerin tutarı sabit kalır. Yeni siparişler güncel fiyatla oluşur.
+  unitPrice         Decimal @default(0) @map("unit_price") @db.Decimal(12, 2)
   deliveredQuantity Int?    @map("delivered_quantity")
   returnedQuantity  Int?    @default(0) @map("returned_quantity")
   feedbackNote      String? @map("feedback_note") @db.Text
@@ -175,6 +178,7 @@ model Shipment {
   dateRangeStart  DateTime       @map("date_range_start") @db.Date
   dateRangeEnd    DateTime       @map("date_range_end") @db.Date
   status          ShipmentStatus @default(DRAFT)
+  note            String?        @db.Text
   routeUrl        String?        @map("route_url") @db.Text
   reportCreatedAt DateTime?      @map("report_created_at") @db.Timestamptz(6)
   startedAt       DateTime?      @map("started_at") @db.Timestamptz(6)

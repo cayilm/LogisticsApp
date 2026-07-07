@@ -10,6 +10,7 @@ import {
   Query,
 } from '@nestjs/common';
 import {
+  IsIn,
   IsLatitude,
   IsLongitude,
   IsNotEmpty,
@@ -18,6 +19,7 @@ import {
   IsUUID,
   MaxLength,
 } from 'class-validator';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../common/prisma.service';
 import { PaginationDto, paginated } from '../../common/dto/pagination.dto';
 
@@ -25,6 +27,14 @@ class CustomerQueryDto extends PaginationDto {
   @IsOptional()
   @IsUUID()
   categoryId?: string;
+
+  @IsOptional()
+  @IsIn(['name', 'category', 'created'])
+  sortBy?: 'name' | 'category' | 'created';
+
+  @IsOptional()
+  @IsIn(['asc', 'desc'])
+  sortDir?: 'asc' | 'desc';
 }
 
 class UpsertCustomerDto {
@@ -72,12 +82,24 @@ export class CustomersController {
     if (query.categoryId) {
       where.categoryId = query.categoryId;
     }
+    const dir = query.sortDir ?? 'asc';
+    let orderBy: Prisma.CustomerOrderByWithRelationInput;
+    switch (query.sortBy) {
+      case 'category':
+        orderBy = { category: { name: dir } };
+        break;
+      case 'created':
+        orderBy = { createdAt: dir };
+        break;
+      default:
+        orderBy = { name: dir };
+    }
     const [data, total] = await Promise.all([
       this.prisma.customer.findMany({
         where,
         skip: query.skip,
         take: query.limit,
-        orderBy: { name: 'asc' },
+        orderBy,
         include: { category: true },
       }),
       this.prisma.customer.count({ where }),

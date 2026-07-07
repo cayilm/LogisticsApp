@@ -60,16 +60,69 @@ export class ShipmentsService {
     const where: Prisma.ShipmentWhereInput = {};
     if (query.status) where.status = query.status;
     if (query.courierId) where.courierId = query.courierId;
-    const [data, total] = await Promise.all([
+    if (query.q) {
+      where.courier = { fullName: { contains: query.q, mode: 'insensitive' } };
+    }
+    if (query.start || query.end) {
+      where.shipmentDate = {};
+      if (query.start) where.shipmentDate.gte = new Date(query.start);
+      if (query.end) where.shipmentDate.lte = new Date(query.end);
+    }
+
+    const dir = query.sortDir ?? 'desc';
+    let orderBy: Prisma.ShipmentOrderByWithRelationInput;
+    switch (query.sortBy) {
+      case 'created':
+        orderBy = { createdAt: dir };
+        break;
+      case 'courier':
+        orderBy = { courier: { fullName: dir } };
+        break;
+      case 'status':
+        orderBy = { status: dir };
+        break;
+      default:
+        orderBy = { shipmentDate: dir };
+    }
+
+    const [rows, total] = await Promise.all([
       this.prisma.shipment.findMany({
         where,
         skip: query.skip,
         take: query.limit,
-        orderBy: { createdAt: 'desc' },
-        include: { courier: true, _count: { select: { orders: true } } },
+        orderBy,
+        include: {
+          courier: true,
+          _count: { select: { orders: true } },
+          orders: {
+            select: {
+              order: {
+                select: {
+                  vatRate: true,
+                  items: { select: { quantity: true, unitPrice: true } },
+                },
+              },
+            },
+          },
+        },
       }),
       this.prisma.shipment.count({ where }),
     ]);
+
+    // Her sevkiyat için toplam ücreti (KDV dahil) hesapla ve ekle.
+    const data = rows.map((s) => {
+      let totalAmount = 0;
+      for (const so of s.orders) {
+        const sub = so.order.items.reduce(
+          (acc, it) => acc + it.quantity * Number(it.unitPrice),
+          0,
+        );
+        totalAmount += sub * (1 + Number(so.order.vatRate) / 100);
+      }
+      const { orders: _orders, ...rest } = s;
+      return { ...rest, totalAmount: Math.round(totalAmount * 100) / 100 };
+    });
+
     return paginated(data, total, query.page, query.limit);
   }
 
@@ -126,6 +179,7 @@ export class ShipmentsService {
           shipmentDate: new Date(dto.shipmentDate),
           dateRangeStart: new Date(dto.dateRangeStart),
           dateRangeEnd: new Date(dto.dateRangeEnd),
+          note: dto.note,
         },
       });
       await this.linkOrders(tx, shipment.id, dto.orders);
@@ -150,6 +204,7 @@ export class ShipmentsService {
           shipmentDate: new Date(dto.shipmentDate),
           dateRangeStart: new Date(dto.dateRangeStart),
           dateRangeEnd: new Date(dto.dateRangeEnd),
+          note: dto.note,
         },
       });
       await this.linkOrders(tx, id, dto.orders);
@@ -339,6 +394,7 @@ export class ShipmentsService {
       shipmentDate: shipment.shipmentDate,
       dateRangeStart: shipment.dateRangeStart,
       dateRangeEnd: shipment.dateRangeEnd,
+      note: shipment.note,
       stops: shipment.orders.map((so) => ({
         sequence: so.sequence,
         customerName: so.order.customer.name,

@@ -72,7 +72,8 @@ export class StatsService {
       select: {
         quantity: true,
         returnedQuantity: true,
-        product: { select: { id: true, name: true, price: true } },
+        unitPrice: true,
+        product: { select: { id: true, name: true } },
       },
     });
     const map = new Map<
@@ -88,7 +89,7 @@ export class StatsService {
         revenue: 0,
       };
       cur.soldQuantity += net;
-      cur.revenue += net * Number(it.product.price);
+      cur.revenue += net * Number(it.unitPrice);
       map.set(it.product.id, cur);
     }
     return Array.from(map.values()).sort((a, b) => b.soldQuantity - a.soldQuantity);
@@ -102,14 +103,14 @@ export class StatsService {
     const orderDate = this.dateFilter(range);
     const orders = await this.prisma.order.findMany({
       where: { status: OrderStatus.DELIVERED, ...(orderDate ? { orderDate } : {}) },
-      include: { items: { include: { product: true } } },
+      include: { items: true },
     });
     let total = 0;
     for (const o of orders) {
       let subtotal = 0;
       for (const it of o.items) {
         const effectiveQty = it.quantity - (it.returnedQuantity ?? 0);
-        subtotal += Math.max(0, effectiveQty) * Number(it.product.price);
+        subtotal += Math.max(0, effectiveQty) * Number(it.unitPrice);
       }
       total += subtotal * (1 + Number(o.vatRate) / 100);
     }

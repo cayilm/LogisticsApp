@@ -75,8 +75,20 @@ export interface Column<T> {
   header: string;
   cell: (row: T) => ReactNode;
   align?: 'right';
-  /** Verilirse sütun başlığı tıklanabilir ve bu değere göre sıralanır. */
+  /** İstemci tarafı sıralama için değer erişimcisi. */
   sortValue?: (row: T) => string | number;
+  /** Sunucu tarafı (manual) sıralama için alan anahtarı. */
+  sortKey?: string;
+}
+
+export interface ManualTable {
+  total: number;
+  page: number;
+  pageSize: number;
+  onPage: (page: number) => void;
+  sortKey?: string;
+  sortDir?: 'asc' | 'desc';
+  onSort?: (key: string) => void;
 }
 
 export function DataTable<T>({
@@ -87,6 +99,7 @@ export function DataTable<T>({
   empty = 'Kayıt bulunamadı.',
   loading,
   pageSize,
+  manual,
 }: {
   columns: Column<T>[];
   rows: T[] | undefined;
@@ -94,14 +107,17 @@ export function DataTable<T>({
   onRowClick?: (row: T) => void;
   empty?: string;
   loading?: boolean;
-  /** Verilirse istemci tarafı sayfalama yapılır. */
+  /** Verilirse istemci tarafı sayfalama yapılır (manual verilmediğinde). */
   pageSize?: number;
+  /** Verilirse sunucu taraflı sayfalama/sıralama kullanılır. */
+  manual?: ManualTable;
 }) {
   const [sortIdx, setSortIdx] = useState<number | null>(null);
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [page, setPage] = useState(1);
 
   const sorted = useMemo(() => {
+    if (manual) return rows; // sunucu sıralar
     if (!rows) return rows;
     if (sortIdx == null || !columns[sortIdx]?.sortValue) return rows;
     const acc = columns[sortIdx].sortValue!;
@@ -114,25 +130,51 @@ export function DataTable<T>({
       return 0;
     });
     return copy;
-  }, [rows, sortIdx, sortDir, columns]);
+  }, [rows, sortIdx, sortDir, columns, manual]);
 
-  const total = sorted?.length ?? 0;
-  const totalPages = pageSize ? Math.max(1, Math.ceil(total / pageSize)) : 1;
-  const curPage = Math.min(page, totalPages);
-  const pageRows = pageSize
-    ? sorted?.slice((curPage - 1) * pageSize, curPage * pageSize)
-    : sorted;
+  const total = manual ? manual.total : sorted?.length ?? 0;
+  const effPageSize = manual ? manual.pageSize : pageSize;
+  const totalPages = effPageSize ? Math.max(1, Math.ceil(total / effPageSize)) : 1;
+  const curPage = manual ? manual.page : Math.min(page, totalPages);
+  const pageRows =
+    manual || !pageSize
+      ? sorted
+      : sorted?.slice((curPage - 1) * pageSize, curPage * pageSize);
+  const goPage = (p: number) => (manual ? manual.onPage(p) : setPage(p));
 
-  const toggleSort = (i: number) => {
-    if (!columns[i].sortValue) return;
-    if (sortIdx === i) {
-      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
-    } else {
+  const headerClick = (c: Column<T>, i: number) => {
+    if (manual) {
+      if (c.sortKey && manual.onSort) manual.onSort(c.sortKey);
+      return;
+    }
+    if (!c.sortValue) return;
+    if (sortIdx === i) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    else {
       setSortIdx(i);
       setSortDir('asc');
     }
     setPage(1);
   };
+
+  const sortIndicator = (c: Column<T>, i: number) => {
+    if (manual) {
+      if (!c.sortKey) return null;
+      const active = manual.sortKey === c.sortKey;
+      return (
+        <span style={{ opacity: active ? 1 : 0.3, marginLeft: 4 }}>
+          {active ? (manual.sortDir === 'asc' ? '▲' : '▼') : '↕'}
+        </span>
+      );
+    }
+    if (!c.sortValue) return null;
+    return (
+      <span style={{ opacity: sortIdx === i ? 1 : 0.3, marginLeft: 4 }}>
+        {sortIdx === i ? (sortDir === 'asc' ? '▲' : '▼') : '↕'}
+      </span>
+    );
+  };
+
+  const sortable = (c: Column<T>) => (manual ? !!c.sortKey : !!c.sortValue);
 
   return (
     <div className="table-wrap">
@@ -142,19 +184,15 @@ export function DataTable<T>({
             {columns.map((c, i) => (
               <th
                 key={i}
-                onClick={() => toggleSort(i)}
+                onClick={() => headerClick(c, i)}
                 style={{
                   textAlign: c.align === 'right' ? 'right' : undefined,
-                  cursor: c.sortValue ? 'pointer' : undefined,
+                  cursor: sortable(c) ? 'pointer' : undefined,
                   userSelect: 'none',
                 }}
               >
                 {c.header}
-                {c.sortValue && (
-                  <span style={{ opacity: sortIdx === i ? 1 : 0.3, marginLeft: 4 }}>
-                    {sortIdx === i ? (sortDir === 'asc' ? '▲' : '▼') : '↕'}
-                  </span>
-                )}
+                {sortIndicator(c, i)}
               </th>
             ))}
           </tr>
@@ -167,7 +205,7 @@ export function DataTable<T>({
               </td>
             </tr>
           )}
-          {!loading && total === 0 && (
+          {!loading && (pageRows?.length ?? 0) === 0 && (
             <tr>
               <td colSpan={columns.length} className="empty">
                 {empty}
@@ -189,12 +227,12 @@ export function DataTable<T>({
           ))}
         </tbody>
       </table>
-      {pageSize && total > pageSize && (
+      {effPageSize && total > effPageSize && (
         <div className="pagination">
           <button
             className="secondary sm"
             disabled={curPage <= 1}
-            onClick={() => setPage(curPage - 1)}
+            onClick={() => goPage(curPage - 1)}
           >
             ‹ Önceki
           </button>
@@ -204,7 +242,7 @@ export function DataTable<T>({
           <button
             className="secondary sm"
             disabled={curPage >= totalPages}
-            onClick={() => setPage(curPage + 1)}
+            onClick={() => goPage(curPage + 1)}
           >
             Sonraki ›
           </button>

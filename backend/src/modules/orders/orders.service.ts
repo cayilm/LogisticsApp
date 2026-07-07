@@ -25,16 +25,31 @@ export class OrdersService {
     deliveryNotes: { include: { file: true } },
   } satisfies Prisma.OrderInclude;
 
-  /** Sevkiyata çıkmış (IN_SHIPMENT) siparişler düzenlenemez. */
+  /** Yalnızca PENDING siparişler düzenlenebilir (sevkiyattaki ve teslim edilenler hariç). */
   private async assertEditable(orderId: string) {
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },
     });
     if (!order) throw new NotFoundException('Sipariş bulunamadı.');
     if (order.status === OrderStatus.IN_SHIPMENT) {
+      throw new ConflictException('Sevkiyata çıkmış sipariş düzenlenemez.');
+    }
+    if (order.status === OrderStatus.DELIVERED) {
       throw new ConflictException(
-        'Sevkiyata çıkmış sipariş düzenlenemez.',
+        'Teslim edilen sipariş düzenlenemez; yalnızca silinebilir.',
       );
+    }
+    return order;
+  }
+
+  /** Silme kuralı: sevkiyattaki sipariş silinemez; teslim edilen silinebilir. */
+  private async assertDeletable(orderId: string) {
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+    });
+    if (!order) throw new NotFoundException('Sipariş bulunamadı.');
+    if (order.status === OrderStatus.IN_SHIPMENT) {
+      throw new ConflictException('Sevkiyata çıkmış sipariş silinemez.');
     }
     return order;
   }
@@ -43,17 +58,40 @@ export class OrdersService {
     const where: Prisma.OrderWhereInput = {};
     if (query.status) where.status = query.status;
     if (query.customerId) where.customerId = query.customerId;
+    if (query.q) {
+      where.customer = {
+        name: { contains: query.q, mode: 'insensitive' },
+      };
+    }
     if (query.start || query.end) {
       where.orderDate = {};
       if (query.start) where.orderDate.gte = new Date(query.start);
       if (query.end) where.orderDate.lte = new Date(query.end);
     }
+
+    const dir = query.sortDir ?? 'desc';
+    let orderBy: Prisma.OrderOrderByWithRelationInput;
+    switch (query.sortBy) {
+      case 'orderDate':
+        orderBy = { orderDate: dir };
+        break;
+      case 'customer':
+        orderBy = { customer: { name: dir } };
+        break;
+      case 'status':
+        orderBy = { status: dir };
+        break;
+      default:
+        // Varsayılan: en son eklenen üstte (yeni sipariş her zaman görünür).
+        orderBy = { createdAt: dir };
+    }
+
     const [data, total] = await Promise.all([
       this.prisma.order.findMany({
         where,
         skip: query.skip,
         take: query.limit,
-        orderBy: { orderDate: 'desc' },
+        orderBy,
         include: this.detailInclude,
       }),
       this.prisma.order.count({ where }),
@@ -68,19 +106,30 @@ export class OrdersService {
     });
   }
 
-  create(dto: UpsertOrderDto) {
+  /** Kalemler için güncel ürün fiyatlarını anlık görüntü olarak alır. */
+  private async buildItems(items: UpsertOrderDto['items']) {
+    const productIds = [...new Set(items.map((i) => i.productId))];
+    const products = await this.prisma.product.findMany({
+      where: { id: { in: productIds } },
+      select: { id: true, price: true },
+    });
+    const priceById = new Map(products.map((p) => [p.id, p.price]));
+    return items.map((it) => ({
+      productId: it.productId,
+      quantity: it.quantity,
+      unitPrice: priceById.get(it.productId) ?? 0,
+    }));
+  }
+
+  async create(dto: UpsertOrderDto) {
+    const items = await this.buildItems(dto.items);
     return this.prisma.order.create({
       data: {
         customerId: dto.customerId,
         orderDate: new Date(dto.orderDate),
         vatRate: dto.vatRate ?? 20,
         notes: dto.notes,
-        items: {
-          create: dto.items.map((it) => ({
-            productId: it.productId,
-            quantity: it.quantity,
-          })),
-        },
+        items: { create: items },
       },
       include: this.detailInclude,
     });
@@ -88,7 +137,8 @@ export class OrdersService {
 
   async update(id: string, dto: UpsertOrderDto) {
     await this.assertEditable(id);
-    // Kalemleri baştan yazarız (sil + oluştur) — tutarlı ve basit.
+    const items = await this.buildItems(dto.items);
+    // Kalemleri baştan yazarız (sil + oluştur) — düzenlemede güncel fiyatla yeniden anlık görüntü.
     return this.prisma.$transaction(async (tx) => {
       await tx.orderItem.deleteMany({ where: { orderId: id } });
       return tx.order.update({
@@ -98,12 +148,7 @@ export class OrdersService {
           orderDate: new Date(dto.orderDate),
           vatRate: dto.vatRate ?? 20,
           notes: dto.notes,
-          items: {
-            create: dto.items.map((it) => ({
-              productId: it.productId,
-              quantity: it.quantity,
-            })),
-          },
+          items: { create: items },
         },
         include: this.detailInclude,
       });
@@ -111,7 +156,7 @@ export class OrdersService {
   }
 
   async remove(id: string) {
-    await this.assertEditable(id);
+    await this.assertDeletable(id);
     return this.prisma.order.delete({ where: { id } });
   }
 
@@ -194,7 +239,7 @@ export class OrdersService {
       items: order.items.map((it) => ({
         productName: it.product.name,
         quantity: it.quantity,
-        unitPrice: Number(it.product.price),
+        unitPrice: Number(it.unitPrice),
       })),
     });
   }

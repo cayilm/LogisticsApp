@@ -60,7 +60,7 @@ export default function OrderDetail() {
   const o = order.data;
   const editable = o?.status !== 'IN_SHIPMENT';
   const subtotal =
-    o?.items.reduce((s, it) => s + it.quantity * Number(it.product.price), 0) ?? 0;
+    o?.items.reduce((s, it) => s + it.quantity * Number(it.unitPrice), 0) ?? 0;
 
   return (
     <>
@@ -102,7 +102,7 @@ export default function OrderDetail() {
                         </td>
                         <td>{it.quantity}</td>
                         <td style={{ textAlign: 'right' }}>
-                          {money(it.quantity * Number(it.product.price))}
+                          {money(it.quantity * Number(it.unitPrice))}
                         </td>
                       </tr>
                     ))}

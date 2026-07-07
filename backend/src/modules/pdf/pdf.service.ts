@@ -32,6 +32,7 @@ export interface ShipmentPdfData {
   shipmentDate: Date;
   dateRangeStart: Date;
   dateRangeEnd: Date;
+  note?: string | null;
   stops: ShipmentPdfStop[];
 }
 
@@ -177,6 +178,7 @@ export class PdfService {
       ['Kurye', data.courierName],
       ['Sipariş Aralığı', `${dateTr(data.dateRangeStart)} – ${dateTr(data.dateRangeEnd)}`],
       ['Durak Sayısı', String(data.stops.length)],
+      ...(data.note ? ([['Not', data.note]] as [string, string][]) : []),
     ]);
 
     data.stops

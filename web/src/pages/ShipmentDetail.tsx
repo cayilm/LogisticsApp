@@ -9,6 +9,7 @@ import {
   PageHeader,
   StatusBadge,
   dateTr,
+  money,
 } from '../components/ui';
 import { shipmentTitle } from './Shipments';
 
@@ -79,8 +80,25 @@ export default function ShipmentDetail() {
                       sum + so.order.items.reduce((a, it) => a + it.quantity, 0),
                     0,
                   )}
+                </strong>{' '}
+                · Toplam Ücret:{' '}
+                <strong>
+                  {money(
+                    s.orders.reduce((sum, so) => {
+                      const sub = so.order.items.reduce(
+                        (a, it) => a + it.quantity * Number(it.unitPrice),
+                        0,
+                      );
+                      return sum + sub * (1 + Number(so.order.vatRate) / 100);
+                    }, 0),
+                  )}
                 </strong>
               </div>
+              {s.note && (
+                <div style={{ marginTop: 8 }} className="totals">
+                  <strong>Not:</strong> {s.note}
+                </div>
+              )}
               <div className="pill-list" style={{ marginTop: 10 }}>
                 {s.orders.map((so) => (
                   <div
@@ -319,6 +337,7 @@ function EditShipmentModal({
   const [shipmentDate, setShipmentDate] = useState(shipment.shipmentDate.slice(0, 10));
   const [start, setStart] = useState(shipment.dateRangeStart.slice(0, 10));
   const [end, setEnd] = useState(shipment.dateRangeEnd.slice(0, 10));
+  const [note, setNote] = useState(shipment.note ?? '');
   // Durak sırası düzenlenebilir (ekle / çıkar / yukarı-aşağı)
   const [stops, setStops] = useState(
     [...shipment.orders]
@@ -356,6 +375,7 @@ function EditShipmentModal({
         shipmentDate,
         dateRangeStart: start,
         dateRangeEnd: end,
+        note: note || undefined,
         orders: stops.map((s, i) => ({ orderId: s.orderId, sequence: i + 1 })),
       }),
     onSuccess: onSaved,
@@ -401,6 +421,13 @@ function EditShipmentModal({
           <input type="date" value={end} onChange={(e) => setEnd(e.target.value)} />
         </div>
       </div>
+
+      <label>Not (opsiyonel)</label>
+      <textarea
+        placeholder="Sevkiyata dair not…"
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+      />
 
       <label>Durak Sırası ({stops.length} sipariş)</label>
       <div className="pill-list">
