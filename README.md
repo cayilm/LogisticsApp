@@ -142,13 +142,38 @@ powershell -ExecutionPolicy Bypass -File .\scripts\build-windows-installer.ps1
 
 ### Kurulan uygulamanın çalışması (hedef Windows makinede)
 1. `LojistikYonetim-Setup.exe` çalıştırılır → Program Files'a kurulur, Masaüstü/Başlat kısayolu oluşur.
-2. **İlk açılışta** launcher `.env` yoksa örnekten oluşturur ve Not Defteri'nde açar; yönetici
+2. **İlk açılışta** `.env` yoksa örnekten oluşturulur ve Not Defteri'nde açılır; yönetici
    **Supabase bağlantısı ve Google Maps anahtarını** girer, kaydeder.
-3. Tekrar açılışta sunucu başlar ve tarayıcı `http://localhost:3000` adresinde UI'ı açar.
+3. Tekrar açılışta uygulama **konsol penceresi göstermeden**, sistem tepsisinde (sağ alt köşe,
+   saatin yanındaki bildirim alanı) bir **simge** olarak çalışır ve tarayıcıda `http://localhost:3000`
+   açılır.
+4. Tepsi simgesine **sağ tıklayarak**: *Uygulamayı Aç*, *Yeniden Başlat*, *Kapat*. "Kapat" sunucuyu
+   tamamen durdurur. (Çift tıklama da tarayıcıda açar.)
+
+> Sorun giderme: Başlat menüsündeki **"… (Konsol - Sorun Giderme)"** kısayolu aynı sunucuyu
+> görünür bir konsolda çalıştırır; hata mesajlarını burada görebilirsiniz. Ayrıca gizli çalışan
+> sunucunun çıktıları kurulum klasöründeki `logs\server.err.log` / `server.out.log` dosyalarındadır.
 
 > Veritabanı şeması (Prisma migrate) uzak Supabase'e **bir kez geliştirici tarafından**
 > uygulanır; birden çok kurulum aynı Supabase'i kullandığından son kullanıcı kurulumları
 > migration çalıştırmaz.
+
+### Sorun giderme (Windows) — "pencere açılıp hemen kapanıyor"
+Sunucu penceresi anında kapanıyorsa, node başlangıçta hata veriyor demektir. Sebebi görmek için
+kurulum klasöründe (örn. `C:\Program Files\Lojistik Yonetim`) bir **cmd** açıp elle çalıştırın:
+
+```bat
+cd "C:\Program Files\Lojistik Yonetim"
+runtime\node.exe dist\main.js
+```
+
+Ekrandaki hata en sık şu sebeplerden olur:
+- `.env` içindeki **DATABASE_URL / Supabase bilgileri hatalı** ya da boş,
+- **İnternet yok** veya Supabase projesi **duraklatılmış** (panelden Resume),
+- `.env` hiç doldurulmamış (ilk açılışta launcher Not Defteri'nde açar).
+
+Güncellenen launcher artık pencereyi açık tutar ve hatayı ekranda gösterir; kalıcı düzeltme için
+installer'ı yeniden derleyip (`build-windows-installer.ps1`) yeniden kurun.
 
 ## MVP1 Kapsam Notları
 - Kurye login'i / kurye mobil uygulaması yok (MVP2). Kuryelere PDF manuel verilir.

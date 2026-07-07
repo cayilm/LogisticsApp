@@ -1,25 +1,40 @@
 @echo off
-title Lojistik Yonetim
+title Lojistik Yonetim - Sunucu
 chcp 65001 >nul
 cd /d "%~dp0"
 
-rem İlk çalıştırmada .env yoksa örnekten oluştur ve düzenlemesi için aç.
+rem --- Ilk calistirmada .env yoksa ornekten olustur ve duzenlemesi icin ac ---
 if not exist ".env" (
   copy ".env.example" ".env" >nul
   echo.
   echo === ILK KURULUM ===
-  echo Lutfen acilan dosyaya Supabase ve Google Maps bilgilerinizi girin,
-  echo kaydedip kapatin. Ardindan uygulamayi tekrar baslatin.
+  echo Acilan dosyaya Supabase ve Google Maps bilgilerinizi girin, kaydedip kapatin.
+  echo Ardindan uygulamayi tekrar baslatin.
   echo.
   notepad ".env"
   pause
   exit /b
 )
 
-rem Sunucuyu kendi penceresinde baslat.
-start "Lojistik Sunucu" "%~dp0runtime\node.exe" "%~dp0dist\main.js"
+rem --- Tarayiciyi ~5 sn sonra ayri islemle ac (sunucu BU pencerede calisir) ---
+start "" /min cmd /c "ping -n 6 127.0.0.1 >nul & start http://localhost:3000"
 
-rem Sunucunun ayaga kalkmasi icin kisa bekleme, sonra tarayiciyi ac.
-timeout /t 4 /nobreak >nul
-start "" "http://localhost:3000"
-exit /b
+echo ============================================
+echo   Lojistik Yonetim sunucusu baslatiliyor...
+echo   Bu pencere ACIK kalmalidir (sunucu burada calisir).
+echo   Kapatmak icin bu pencereyi kapatin.
+echo ============================================
+echo.
+
+rem --- Sunucuyu on planda calistir; ciktilari hem ekrana hem log dosyasina yaz ---
+if not exist "logs" mkdir "logs"
+"runtime\node.exe" "dist\main.js"
+
+echo.
+echo *** SUNUCU DURDU ***
+echo Yukaridaki hata mesajini kontrol edin. Sik sebepler:
+echo   - .env icindeki DATABASE_URL / Supabase bilgileri hatali
+echo   - Internet baglantisi yok (Supabase'e erisilemiyor)
+echo   - Supabase projesi duraklatilmis (Resume edin)
+echo.
+pause

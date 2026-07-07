@@ -127,7 +127,7 @@ export class OrdersService {
       data: {
         customerId: dto.customerId,
         orderDate: new Date(dto.orderDate),
-        vatRate: dto.vatRate ?? 20,
+        vatRate: dto.vatRate ?? 1,
         notes: dto.notes,
         items: { create: items },
       },
@@ -146,7 +146,7 @@ export class OrdersService {
         data: {
           customerId: dto.customerId,
           orderDate: new Date(dto.orderDate),
-          vatRate: dto.vatRate ?? 20,
+          vatRate: dto.vatRate ?? 1,
           notes: dto.notes,
           items: { create: items },
         },

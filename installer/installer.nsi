@@ -32,9 +32,11 @@ Section "Install"
   ; Tüm uygulama dosyaları (dist, node_modules, runtime\node.exe, public, assets, launcher, .env.example)
   File /r "${STAGEDIR}\*.*"
 
-  ; Kısayollar (çalışma dizini = $INSTDIR, ikon node.exe'den)
-  CreateShortCut "$SMPROGRAMS\${APPNAME}.lnk" "$INSTDIR\Lojistik-Baslat.bat" "" "$INSTDIR\runtime\node.exe" 0
-  CreateShortCut "$DESKTOP\${APPNAME}.lnk" "$INSTDIR\Lojistik-Baslat.bat" "" "$INSTDIR\runtime\node.exe" 0
+  ; Ana kısayollar → tepsi (tray) uygulaması, gizli VBS launcher (konsol yok)
+  CreateShortCut "$SMPROGRAMS\${APPNAME}.lnk" "$INSTDIR\Lojistik-Yonetim.vbs" "" "$INSTDIR\runtime\node.exe" 0
+  CreateShortCut "$DESKTOP\${APPNAME}.lnk" "$INSTDIR\Lojistik-Yonetim.vbs" "" "$INSTDIR\runtime\node.exe" 0
+  ; Sorun giderme kısayolu → konsol penceresi (hataları görmek için)
+  CreateShortCut "$SMPROGRAMS\${APPNAME} (Konsol - Sorun Giderme).lnk" "$INSTDIR\Lojistik-Baslat.bat" "" "$INSTDIR\runtime\node.exe" 0
 
   ; Kayıt defteri + Programlar ve Özellikler girişi
   WriteRegStr HKLM "Software\${APPNAME}" "InstallDir" "$INSTDIR"
@@ -48,6 +50,7 @@ SectionEnd
 
 Section "Uninstall"
   Delete "$SMPROGRAMS\${APPNAME}.lnk"
+  Delete "$SMPROGRAMS\${APPNAME} (Konsol - Sorun Giderme).lnk"
   Delete "$DESKTOP\${APPNAME}.lnk"
   DeleteRegKey HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPNAME}"
   DeleteRegKey HKLM "Software\${APPNAME}"

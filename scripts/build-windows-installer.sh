@@ -66,8 +66,10 @@ cp "$TMP/$NODE_DIR/node.exe" "$STAGE/runtime/node.exe"
 rm -rf "$TMP"
 ok "runtime/node.exe hazır"
 
-# --- 5. Launcher ---
+# --- 5. Launcher'lar (tepsi VBS/PS1 + konsol bat) ---
 cp "$ROOT/installer/Lojistik-Baslat.bat" "$STAGE/Lojistik-Baslat.bat"
+cp "$ROOT/installer/tray.ps1" "$STAGE/tray.ps1"
+cp "$ROOT/installer/Lojistik-Yonetim.vbs" "$STAGE/Lojistik-Yonetim.vbs"
 
 # --- 6. NSIS ile installer derle ---
 if ! command -v makensis >/dev/null; then

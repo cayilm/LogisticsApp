@@ -286,7 +286,7 @@ function OrderModal({
   const [orderDate, setOrderDate] = useState(
     order?.orderDate.slice(0, 10) ?? new Date().toISOString().slice(0, 10),
   );
-  const [vatRate, setVatRate] = useState(order?.vatRate ?? '20');
+  const [vatRate, setVatRate] = useState(order?.vatRate ?? '1');
   const [items, setItems] = useState<ItemRow[]>(
     order?.items.map((it) => ({ productId: it.productId, quantity: it.quantity })) ?? [
       { productId: '', quantity: 1 },

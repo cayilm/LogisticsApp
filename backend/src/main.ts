@@ -1,6 +1,13 @@
+import { join } from 'path';
+import { config as loadEnv } from 'dotenv';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
+
+// .env'i her koşulda doğru yerden yükle: hem çalışma dizini (cwd) hem de
+// derlenmiş dosyanın bir üstü (paket kurulumunda kurulum klasörü). İlk bulunan geçerlidir.
+loadEnv({ path: join(process.cwd(), '.env') });
+loadEnv({ path: join(__dirname, '..', '.env') });
 
 // BigInt (örn. File.sizeBytes) JSON'a serileştirilebilsin.
 (BigInt.prototype as any).toJSON = function () {
@@ -8,6 +15,15 @@ import { AppModule } from './app.module';
 };
 
 async function bootstrap() {
+  // Zorunlu yapılandırma kontrolü — eksikse net Türkçe mesaj.
+  if (!process.env.DATABASE_URL) {
+    // eslint-disable-next-line no-console
+    console.error(
+      '\n[HATA] DATABASE_URL tanımlı değil. .env dosyasına Supabase bağlantısını girin.\n',
+    );
+    process.exit(1);
+  }
+
   const app = await NestFactory.create(AppModule);
 
   app.setGlobalPrefix('api/v1');
@@ -23,8 +39,15 @@ async function bootstrap() {
   });
 
   const port = process.env.PORT ?? 3000;
-  await app.listen(port);
+  // Yalnızca localhost (127.0.0.1) — backend ağa açılmaz, sadece bu makinedeki UX erişir.
+  await app.listen(port, '127.0.0.1');
   // eslint-disable-next-line no-console
-  console.log(`Backend çalışıyor: http://localhost:${port}/api/v1`);
+  console.log(`Uygulama hazır: http://localhost:${port}`);
 }
-bootstrap();
+
+bootstrap().catch((err) => {
+  // eslint-disable-next-line no-console
+  console.error('\n[BAŞLATMA HATASI] Sunucu başlatılamadı:\n', err?.message ?? err);
+  // Windows launcher penceresinin açık kalıp hatayı göstermesi için hata koduyla çık.
+  process.exit(1);
+});

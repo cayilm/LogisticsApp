@@ -30,7 +30,11 @@ const staticModules: DynamicModule[] = existsSync(publicDir)
 @Module({
   imports: [
     ...staticModules,
-    ConfigModule.forRoot({ isGlobal: true }),
+    ConfigModule.forRoot({
+      isGlobal: true,
+      // .env'i cwd'den veya kurulum klasöründen (dist'in bir üstü) oku.
+      envFilePath: [join(process.cwd(), '.env'), join(__dirname, '..', '.env')],
+    }),
     PrismaModule,
     FilesModule,
     PdfModule,

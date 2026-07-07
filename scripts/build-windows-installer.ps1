@@ -72,8 +72,10 @@ Copy-Item -Force (Join-Path $tmp "$nodeDir\node.exe") (Join-Path $Stage 'runtime
 Remove-Item -Recurse -Force $tmp
 Ok 'runtime\node.exe hazır'
 
-# --- 5. Launcher ---
+# --- 5. Launcher'lar (tepsi VBS/PS1 + konsol bat) ---
 Copy-Item -Force (Join-Path $Root 'installer\Lojistik-Baslat.bat') (Join-Path $Stage 'Lojistik-Baslat.bat')
+Copy-Item -Force (Join-Path $Root 'installer\tray.ps1') (Join-Path $Stage 'tray.ps1')
+Copy-Item -Force (Join-Path $Root 'installer\Lojistik-Yonetim.vbs') (Join-Path $Stage 'Lojistik-Yonetim.vbs')
 
 # --- 6. NSIS ile installer derle ---
 $makensis = (Get-Command makensis -ErrorAction SilentlyContinue).Source

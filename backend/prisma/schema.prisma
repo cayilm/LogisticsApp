@@ -102,7 +102,7 @@ model Order {
   customerId    String      @map("customer_id") @db.Uuid
   orderDate     DateTime    @map("order_date") @db.Date
   status        OrderStatus @default(PENDING)
-  vatRate       Decimal     @default(20) @map("vat_rate") @db.Decimal(5, 2)
+  vatRate       Decimal     @default(1) @map("vat_rate") @db.Decimal(5, 2)
   invoiceFileId String?     @unique @map("invoice_file_id") @db.Uuid
   notes         String?     @db.Text
   createdAt     DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
