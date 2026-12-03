@@ -1,181 +1,132 @@
-# Lojistik / Dağıtım Yönetim Uygulaması
+# Logistics & Distribution Management App
 
-Dağıtım/lojistik operasyonlarının (ürün, müşteri, sipariş, kurye, sevkiyat) yönetildiği,
-harita ve PDF entegrasyonlu bir web uygulaması. Teknik plan:
-`~/.claude/plans/rol-sen-k-demli-reactive-nest.md`.
+A full-stack web application for running a small distribution business: products, customers, orders, couriers and shipments, with Google Maps routing and PDF documents.
 
-## Yapı
-- `backend/` — NestJS 11 + Prisma + PostgreSQL (Supabase) REST API
-- `web/` — React 18 + Vite **masaüstü-öncelikli** admin paneli (yan panelli, tablo/modal tabanlı; dar ekranda uyumlu)
-- (`mobile/` — kurye React Native uygulaması, MVP2)
+Built with **NestJS, Prisma, PostgreSQL (Supabase) and React + TypeScript**, using **Claude Code** as an AI pair programmer, and covered by a **Playwright API and UI test suite** that runs in CI.
 
-## Hızlı Başlangıç (önerilen)
-Kök dizinden tek komutla backend (:3000) + web (:5173) birlikte:
+> The user interface is in Turkish, since the app was built for a Turkish-speaking operations team. Code, tests and documentation are in English. A Turkish version of this README (including Windows installer details) is in [`docs/README.tr.md`](docs/README.tr.md).
 
-```bash
-# macOS / Linux
-./run.sh
+---
 
-# Windows (PowerShell)
-powershell -ExecutionPolicy Bypass -File .\run.ps1
+## Features
+
+| Module | What it does |
+|---|---|
+| **Dashboard** | Order and shipment KPIs, revenue, return/shortage rate, top customers, product sales |
+| **Products** | Price plus free-form product info (unique labels, order preserved) |
+| **Customers** | Categories, location from a Google Maps link, order history |
+| **Orders** | Multi-line orders with VAT, delivery-note photos, invoice PDF, order document PDF, unit-price snapshot at order time |
+| **Couriers** | Courier and vehicle records |
+| **Shipments** | Assign pending orders to a courier, order the stops, generate a free Google Maps route link, export a PDF list |
+
+### Shipment state machine
+
+```
+DRAFT ──report──▶ REPORT_CREATED ──start──▶ STARTED ──deliver──▶ COMPLETED
+  ▲                    │                                ▲
+  └──────unreport──────┘────────────deliver─────────────┘
+
+Orders:  PENDING ──(report)──▶ IN_SHIPMENT ──(deliver)──▶ DELIVERED
 ```
 
-Script: bağımlılıkları kurar, eski derleme cache'ini temizler, Prisma client üretir,
-iki sunucuyu başlatır ve Ctrl+C ile ikisini de kapatır.
+- Orders in a shipment are locked: they cannot be edited or deleted.
+- An order can belong to only one shipment.
+- Started and completed shipments are read-only.
+- Delivery writes per-item feedback (delivered and returned quantities) and marks every linked order as delivered in a single transaction.
 
-> İlk çalıştırmadan önce `backend/.env`'i doldurun (aşağı bkz.) ve bir kez migration çalıştırın.
+## Architecture
 
-## Manuel Kurulum
+```
+web/       React 18 + Vite + TanStack Query  (admin panel, :5173)
+backend/   NestJS 11 REST API + Prisma 5     (/api/v1, :3000)
+           └─ PostgreSQL (Supabase), Supabase Storage, Google Maps APIs, PDFKit
+e2e/       Playwright tests (API + UI + accessibility)
+```
 
-### Backend
+- The Google Maps key stays on the server. The browser only talks to the `/api/v1/maps/*` proxy.
+- Every request is validated with `class-validator`: whitelisting, rejection of unknown fields, and typed, range-checked parameters.
+- See [`backend/SECURITY.md`](backend/SECURITY.md) for the dependency audit (22 → 3 known vulnerabilities) and the upload hardening (size, count and MIME whitelist).
+
+## Getting started
+
+**Requirements:** Node.js 20+ and a PostgreSQL database (Supabase or local).
+
 ```bash
-cd backend
-cp .env.example .env      # Supabase + Google Maps değerlerini doldurun
+# 1. Configure the backend
+cp backend/.env.example backend/.env      # set DATABASE_URL / DIRECT_URL (+ Supabase Storage, Google Maps keys)
+
+# 2. Install, generate the Prisma client and apply migrations
+cd backend && npm install && npx prisma generate && npx prisma migrate deploy
+npm run seed                               # optional sample data
+cd ..
+
+# 3. Start backend (:3000) and web (:5173) together
+./run.sh                                   # Windows: powershell -ExecutionPolicy Bypass -File .\run.ps1
+```
+
+Open http://localhost:5173.
+
+> **Supabase tip:** use the *session-mode pooler* (port 5432) with `connection_limit=3`. See `backend/.env.example` for details.
+
+## Testing
+
+The test suite lives in [`e2e/`](e2e) and uses **Playwright** for both API and browser tests. It currently has **54 tests** in two projects:
+
+| Project | Scope | Examples |
+|---|---|---|
+| `api` (39) | REST API, no browser | Shipment state machine and order locking, unit-price snapshot, filters and pagination, input validation, mass-assignment protection, error-response hygiene, PDF generation |
+| `ui` (15) | React panel in Chromium | Navigation smoke test, courier CRUD, product form validation, shipment workflow from draft to delivered, **axe-core accessibility scans** |
+
+### Test approach
+
+- **Risk-based:** most of the effort goes into the shipment lifecycle, because a wrong state transition there would ship, lock or lose real orders. Every transition, including the invalid ones, is covered.
+- **Independent and parallel:** each test creates its own data through small API factories (`e2e/helpers/factories.ts`) with unique names. No test depends on seed data or on another test.
+- **API for setup, UI for behaviour:** UI tests build their preconditions through the API, which is fast and deterministic, and then drive only the behaviour under test through the browser.
+- **Known defects as executable documentation:** bugs found by the suite are written as `test.fail()` tests with a description. The suite stays green while a bug exists. Once the bug is fixed, the test starts passing, Playwright reports it as unexpected, and the annotation can be removed.
+- **Accessibility baseline:** axe-core runs on every page. Existing issues are recorded as a baseline, so any *new* critical or serious violation fails the build.
+
+### Running the tests
+
+```bash
+# app must be running (./run.sh) against a test database
+cd e2e
 npm install
-npm run prisma:generate
-npm run prisma:migrate     # DB'ye şemayı uygular
-npm run seed               # (opsiyonel) örnek veri
-npm run start:dev
-```
-API: `http://localhost:3000/api/v1`
-
-### Web
-```bash
-cd web
-cp .env.example .env
-npm install
-npm run dev
-```
-Uygulama: `http://localhost:5173` (Vite, `/api` isteklerini backend'e proxy'ler)
-
-## Yapılandırma (önemli)
-
-### 1. Veritabanı bağlantısı — Supabase Pooler kullanın
-Doğrudan bağlantı (`db.<ref>.supabase.co:5432`) **IPv6-only** olduğundan çoğu ağda
-`P1001` verir. Uzun ömürlü NestJS sunucusu için **session mode pooler (port 5432)**
-kullanın (transaction mode/6543 prepared-statement çakışması yaratır):
-
-```
-DATABASE_URL="postgresql://postgres.[REF]:[ŞİFRE]@aws-0-[BÖLGE].pooler.supabase.com:5432/postgres?connection_limit=3"
-DIRECT_URL="postgresql://postgres.[REF]:[ŞİFRE]@aws-0-[BÖLGE].pooler.supabase.com:5432/postgres"
+npx playwright install chromium
+npm test                 # all tests
+npm run test:api         # API only (fast, no browser)
+npm run test:ui          # browser tests only
+npm run report           # open the HTML report
 ```
 
-> `connection_limit=3` **önemlidir**: Supabase session pooler toplam 15 client ile sınırlıdır;
-> Prisma varsayılanı bunu aşıp `EMAXCONNSESSION max clients reached` hatası verebilir. Düşük
-> tutmak, dashboard'un çok sayıda paralel istatistik sorgusunda bile güvenli kalmasını sağlar.
+`API_URL` (default `http://localhost:3000/api/v1/`) and `WEB_URL` (default `http://localhost:5173`) can be overridden with environment variables.
 
-### 2. Supabase Storage bucket'ları — panelden oluşturun
-Dosya yüklemenin çalışması için iki bucket gereklidir (Storage → New bucket, Private):
-- **`invoices`** — fatura PDF'leri
-- **`delivery-notes`** — irsaliye fotoğrafları
+> Tests create records prefixed with `e2e`. Run them against a local or dedicated test database, not production.
 
-(İsteğe bağlı olarak `SUPABASE_STORAGE_BUCKET_INVOICES` / `..._DELIVERY_NOTES` ile isim değiştirilebilir.)
+### Continuous integration
 
-### 3. Google Maps anahtarı — yalnızca backend'de
-`GOOGLE_MAPS_SERVER_API_KEY` sunucuda tutulur, `/api/v1/maps/*` proxy'sinden kullanılır;
-istemciye asla gömülmez.
+[`.github/workflows/e2e.yml`](.github/workflows/e2e.yml) runs on every push and pull request. It starts a PostgreSQL 16 service, applies the migrations, starts the backend and the web app, runs the full Playwright suite, and uploads the HTML report as an artifact.
 
-## Güvenlik
-Bağımlılık denetimi için bkz. `backend/SECURITY.md` (`npm run audit`). Kalan açıklar
-upstream Multer advisory'sinden gelir; azaltıcı önlemler dokümante edilmiştir.
+### Findings from the test suite
 
-## Modüller ve Özellikler
+| # | Severity | Finding | Status |
+|---|---|---|---|
+| 1 | **High** | `OrderItem.unitPrice` and `Shipment.note` existed in `schema.prisma` but no migration created them, so a fresh install failed on every order and shipment creation | **Fixed** (migration `20261203120000_sync_missing_columns`) |
+| 2 | Medium | Requests for non-existent records return **500** instead of 404, because Prisma's `P2025` error is not mapped | Open, `test.fail` |
+| 3 | Medium | Unique and foreign-key violations (duplicate category, deleting a product used in an order, order for an unknown customer) return **500** instead of 409/400 | Open, `test.fail` |
+| 4 | Medium | Orders with zero items are accepted | Open, `test.fail` |
+| 5 | Low | Invalid dates on `/stats/*` return 500 instead of 400 | Open, `test.fail` |
+| 6 | Low | Courier search lowercases with the Turkish locale, so `UI` becomes `uı` and typing `ui` finds nothing | Open, `test.fail` |
+| 7 | Accessibility | Form labels are not linked to their inputs, and filter dropdowns have no accessible name | Open, `test.fail` |
+| 8 | Risk | HTML in text fields is stored as-is. React escapes it in the UI, but other consumers (PDF, exports) should not trust it | Open, `test.fail` |
 
-- **Genel Özet (Dashboard)** — özet kartları, **ciro (göz ile gizle/göster)**, iade/eksik
-  oranı, **toplam sevkiyat**, **ürün bazında satış istatistiği (ad ile arama)**, en çok
-  sipariş veren müşteriler.
-- **Ürünler** — fiyat + dinamik "Ürün Bilgisi" (benzersiz etiket, sıra korunur); tablo + modal CRUD.
-- **Müşteriler** — kategori (CRUD), **Google Maps linki ile konum** (kısa linkler backend'de
-  çözülür), geçmiş siparişler; arama + kategori filtresi.
-- **Siparişler** — çok kalemli + KDV, çoklu irsaliye foto ve fatura PDF (**"Kaydet" butonuyla**
-  yükleme), sipariş dökümü PDF; teslimat geri bildirimi (iade/eksik). Müşteri adına göre arama +
-  müşteri/durum/tarih filtresi. Sevkiyattaki (IN_SHIPMENT) sipariş düzenlenemez.
-- **Kuryeler** — bilgi yönetimi (MVP1'de login yok).
-- **Sevkiyat** — kurye + sevkiyat günü + tarih aralığı ile bekleyen (PENDING) siparişleri getirme,
-  haritadan sıralı rota, **ücretsiz Google Maps paylaşım linki** (Directions kullanılmaz).
-  Durum makinesi: **Taslak → Rapor Oluşturuldu → Başladı → Teslim Edildi (COMPLETED)**.
-  Taslakta sipariş ekle/çıkar/sırala; teslimatta geri bildirim + tüm siparişleri "Teslim Edildi"
-  yapan atomik işlem; sevkiyat listesi PDF. Başlık: `05.06.2026 — Kurye Adı`.
+Most of findings 2 to 5 can be fixed in one place with a global NestJS exception filter that maps Prisma error codes (`P2025` → 404, `P2002` → 409, `P2003` → 409/400).
 
-### Ortak liste özellikleri
-Sıralanabilir sütunlar, sayfa başı 30 kayıt sayfalama, kalıcı filtreler (sessionStorage —
-sayfa değiştirip dönünce korunur) ve "Filtreleri Temizle".
+## Scope notes (MVP 1)
 
-## Entegrasyonlar
-- **PDF** — PDFKit; profesyonel şablon (başlık bandı, tablolu düzen, toplam kutusu). Türkçe
-  karakter için gömülü **Roboto** fontu (`backend/assets/fonts/`).
-- **Google Maps** — Places/Geocoding proxy, kısa link çözümleme (yer pini `!3d!4d` önceliği),
-  ücretsiz rota linki.
-- **Depolama** — Supabase Storage (private bucket + signed URL), yüklemeler backend üzerinden.
+- No authentication or roles yet. Couriers receive their shipment list as a PDF.
+- The courier mobile app (React Native) is planned for MVP 2.
+- A Windows installer (single process serving API and UI on port 3000, with a tray icon) can be built with `scripts/build-windows-installer.*`. See the [Turkish README](docs/README.tr.md#windows-installer-exe-üretimi).
 
-## Windows Installer (.exe) Üretimi
+## Built with AI assistance
 
-Uygulama tek bir sunucu olarak paketlenir: backend hem API'yi hem de web arayüzünü **tek
-porttan (3000)** servis eder. Installer, **taşınabilir Node.js** çalıştırıcısını içerir —
-hedef makinede Node.js kurulu olması gerekmez. Veritabanı uzak Supabase olduğundan
-kurulumda ayrıca PostgreSQL gerekmez.
-
-### Bu Mac'te derleme (çapraz derleme)
-```bash
-brew install makensis          # NSIS (tek seferlik)
-./scripts/build-windows-installer.sh
-# Çıktı: build/LojistikYonetim-Setup.exe
-```
-
-Script sırasıyla: web'i derler, backend'i derler + Windows Prisma engine'ini üretir,
-tüm dosyaları + prod `node_modules`'u paketler, Windows için taşınabilir `node.exe` indirir
-ve NSIS ile `LojistikYonetim-Setup.exe` üretir. (`makensis` yoksa hazırlığı yapıp durur;
-kurup tekrar çalıştırın.)
-
-### Windows makinede derleme (en sağlam)
-```powershell
-choco install nsis          # veya: scoop install nsis   (tek seferlik)
-powershell -ExecutionPolicy Bypass -File .\scripts\build-windows-installer.ps1
-# Çıktı: build\LojistikYonetim-Setup.exe
-```
-`build-windows-installer.ps1`, macOS script'iyle birebir aynı adımları Windows'ta yürütür
-(NSIS'i PATH'te veya `C:\Program Files (x86)\NSIS` altında otomatik bulur).
-
-> Çapraz derlemede (Mac) tüm bağımlılıklar saf-JS olduğundan çalışır; native olan yalnızca
-> Prisma engine'dir, o da windows hedefiyle üretilir. Yine de birebir hedef ortam istiyorsanız
-> Windows'ta veya GitHub Actions `windows-latest` runner'da derleyin.
-
-### Kurulan uygulamanın çalışması (hedef Windows makinede)
-1. `LojistikYonetim-Setup.exe` çalıştırılır → Program Files'a kurulur, Masaüstü/Başlat kısayolu oluşur.
-2. **İlk açılışta** `.env` yoksa örnekten oluşturulur ve Not Defteri'nde açılır; yönetici
-   **Supabase bağlantısı ve Google Maps anahtarını** girer, kaydeder.
-3. Tekrar açılışta uygulama **konsol penceresi göstermeden**, sistem tepsisinde (sağ alt köşe,
-   saatin yanındaki bildirim alanı) bir **simge** olarak çalışır ve tarayıcıda `http://localhost:3000`
-   açılır.
-4. Tepsi simgesine **sağ tıklayarak**: *Uygulamayı Aç*, *Yeniden Başlat*, *Kapat*. "Kapat" sunucuyu
-   tamamen durdurur. (Çift tıklama da tarayıcıda açar.)
-
-> Sorun giderme: Başlat menüsündeki **"… (Konsol - Sorun Giderme)"** kısayolu aynı sunucuyu
-> görünür bir konsolda çalıştırır; hata mesajlarını burada görebilirsiniz. Ayrıca gizli çalışan
-> sunucunun çıktıları kurulum klasöründeki `logs\server.err.log` / `server.out.log` dosyalarındadır.
-
-> Veritabanı şeması (Prisma migrate) uzak Supabase'e **bir kez geliştirici tarafından**
-> uygulanır; birden çok kurulum aynı Supabase'i kullandığından son kullanıcı kurulumları
-> migration çalıştırmaz.
-
-### Sorun giderme (Windows) — "pencere açılıp hemen kapanıyor"
-Sunucu penceresi anında kapanıyorsa, node başlangıçta hata veriyor demektir. Sebebi görmek için
-kurulum klasöründe (örn. `C:\Program Files\Lojistik Yonetim`) bir **cmd** açıp elle çalıştırın:
-
-```bat
-cd "C:\Program Files\Lojistik Yonetim"
-runtime\node.exe dist\main.js
-```
-
-Ekrandaki hata en sık şu sebeplerden olur:
-- `.env` içindeki **DATABASE_URL / Supabase bilgileri hatalı** ya da boş,
-- **İnternet yok** veya Supabase projesi **duraklatılmış** (panelden Resume),
-- `.env` hiç doldurulmamış (ilk açılışta launcher Not Defteri'nde açar).
-
-Güncellenen launcher artık pencereyi açık tutar ve hatayı ekranda gösterir; kalıcı düzeltme için
-installer'ı yeniden derleyip (`build-windows-installer.ps1`) yeniden kurun.
-
-## MVP1 Kapsam Notları
-- Kurye login'i / kurye mobil uygulaması yok (MVP2). Kuryelere PDF manuel verilir.
-- Web tarafında tam auth/rol sistemi yok (MVP1 dışı).
-- KDV sipariş bazında; ürün fiyatı × adet + KDV.
+This project was developed with **Claude Code** as an AI pair programmer, used for planning, implementation, debugging and writing the test suite.
