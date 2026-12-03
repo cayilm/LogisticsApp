@@ -1,0 +1,77 @@
+name: E2E tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  playwright:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: logistics_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/logistics_test
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/logistics_test
+      PORT: 3000
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            backend/package-lock.json
+            web/package-lock.json
+            e2e/package-lock.json
+
+      - name: Backend – install, migrate, build, start
+        working-directory: backend
+        run: |
+          npm ci
+          npx prisma generate
+          npx prisma migrate deploy
+          npm run build
+          nohup node dist/main.js > ../backend.log 2>&1 &
+
+      - name: Web – install and start dev server
+        working-directory: web
+        run: |
+          npm ci
+          nohup npx vite --port 5173 --strictPort > ../web.log 2>&1 &
+
+      - name: Wait for backend and web
+        run: |
+          for url in http://localhost:3000/api/v1/products http://localhost:5173; do
+            for i in $(seq 1 60); do curl -sf "$url" > /dev/null && break; sleep 1; done
+            curl -sf "$url" > /dev/null || { echo "$url did not start"; cat backend.log web.log; exit 1; }
+          done
+
+      - name: E2E – install Playwright and run tests
+        working-directory: e2e
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npx playwright test
+
+      - name: Upload Playwright report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            e2e/playwright-report
+            backend.log
+          retention-days: 14
