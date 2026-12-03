@@ -38,6 +38,12 @@ Section "Install"
   ; Sorun giderme kısayolu → konsol penceresi (hataları görmek için)
   CreateShortCut "$SMPROGRAMS\${APPNAME} (Konsol - Sorun Giderme).lnk" "$INSTDIR\Lojistik-Baslat.bat" "" "$INSTDIR\runtime\node.exe" 0
 
+  ; Uygulama .env / logs dosyalarini INSTDIR icine kendisi yazar (tray.ps1, Lojistik-Baslat.bat).
+  ; Program Files varsayilan olarak normal kullanicilara yazma izni vermez; bu olmadan
+  ; uygulama sessizce (hic pencere acmadan) hemen kapanir. Kurulumda tum kullanicilara
+  ; degistirme izni veriyoruz (SID kullanimi: yerellestirilmis "Kullanicilar" adindan bagimsiz calisir).
+  ExecWait 'icacls "$INSTDIR" /grant "*S-1-5-32-545:(OI)(CI)M" /T'
+
   ; Kayıt defteri + Programlar ve Özellikler girişi
   WriteRegStr HKLM "Software\${APPNAME}" "InstallDir" "$INSTDIR"
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APPNAME}" "DisplayName" "${APPNAME}"

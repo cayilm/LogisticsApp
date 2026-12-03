@@ -2,7 +2,15 @@ import { join } from 'path';
 import { config as loadEnv } from 'dotenv';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
+import WS from 'ws';
 import { AppModule } from './app.module';
+
+// Paketlenmiş taşınabilir Node.js sürümü (v20) native global WebSocket içermiyor
+// (bu ancak Node 22+ ile geliyor); @supabase/supabase-js'in realtime istemcisi
+// bunu arıyor ve yoksa başlangıçta çöküyor. Global'i burada dolduruyoruz.
+if (typeof (globalThis as unknown as { WebSocket?: unknown }).WebSocket === 'undefined') {
+  (globalThis as unknown as { WebSocket: unknown }).WebSocket = WS;
+}
 
 // .env'i her koşulda doğru yerden yükle: hem çalışma dizini (cwd) hem de
 // derlenmiş dosyanın bir üstü (paket kurulumunda kurulum klasörü). İlk bulunan geçerlidir.

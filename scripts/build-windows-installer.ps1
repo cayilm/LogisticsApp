@@ -1,4 +1,4 @@
-# Windows installer (.exe) üretir — Windows üzerinde (PowerShell) çalışır.
+﻿# Windows installer (.exe) üretir — Windows üzerinde (PowerShell) çalışır.
 # Gereksinim: node, npm ve makensis (NSIS). NSIS: choco install nsis  -veya-  scoop install nsis
 #
 # Uygulama uzak Supabase DB kullandığı için installer yalnızca sunucuyu + UI'ı paketler;
